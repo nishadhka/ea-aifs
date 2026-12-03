@@ -386,7 +386,7 @@ inputs from ~284 GB to ~40 GB per date, for ~+6 CU per cycle (~1 min of CPU per 
 |---|---|---|
 | L4 runtimes left on after their worker exited | 19.4 CU | stop each runtime as soon as its worker log shows `WORKER done` |
 | stale CLAIM of a member waited out for up to 3 h | ~6 CU | worker claim TTL lowered from 3 h to 45 min (a member takes ~9 min) |
-| L4s started before the hindcast pkls existed (MARS tape) | ~18 CU | start the L4s when the real-time and first hindcast years are on source.coop, or start one L4 first |
+| L4s started before the hindcast pkls existed (MARS tape) | ~18 CU | **rule since 2026-12-03: no GPU until all 271 pkls are on source.coop** — `hc_colab.sh up NAME L4 MMDD` refuses otherwise (§10.6) |
 | CPU runtime ended at ~24 h with truth only on its disk | index truth (~120 CDS requests) lost | every product saved to source.coop when made |
 
 ### 10.5 Idle compute on the 12 Nov and 19 Nov cycles (estimated 2026-11-24)
@@ -417,3 +417,34 @@ useful GPU work.
 Measured for the fix, on the finished 19 Nov products from the gateway: one listing of all
 271 DONE markers took 4.8 s; the old per-member checks took 1.0 s each, ~276 s per pick.
 The remaining avoidable cost per cycle is mainly L4s started before their pkls exist.
+
+### 10.6 GPU rule and weekly budget (2026-12-03)
+
+**Rule:** no GPU runtime until all 271 starting states of the cycle (220 hindcast + 51 real-time)
+are on source.coop. `hc_colab.sh up NAME L4 MMDD` counts the pkls and refuses to start an L4
+below 271 (`HC_FORCE_GPU=1` overrides, only on the user's say-so). Phase A (CPU, 0.26 CU/h)
+may take a day when MARS tape is slow (3 Dec: 2012 control 4.3 h); that wait costs ~0.3 CU/h on
+CPU instead of ~4.7 CU/h on two idle L4s.
+
+**Weekly budget with the rule** (rates of 26 Nov: L4 2.33 CU/h, CPU 0.26 CU/h; 9.5 min per member on one L4):
+
+| Item | Hours | CU |
+|---|---|---|
+| 271 members on L4 (12.1 members/h on 2 L4) | ~45 L4-h | ~104 |
+| L4 setup (~15 min each) + last-member tail + watcher lag (≤ 5 min) | ~1 L4-h | ~2 |
+| Phase A on CPU (pkls, truth; MARS-bound) | 12–30 h | 3–8 |
+| Evaluation runtime (TS truth, bundle, evaluate, apply, submit) | ~10 h | ~3 |
+| **Total per week** | | **~110–120 CU (~$11–12)** |
+
+GPU time is ~90 % of the bill. 26 Nov actual: ~125 CU including two CPU-runtime restarts and
+crashed-worker gaps. At 617 CU (3 Dec) that is ~5 weeks.
+
+**Ways to cut the GPU part** (not yet applied):
+
+| Option | Members on GPU | CU per week | Cost to quality / effort |
+|---|---|---|---|
+| as now | 271 | ~115 | — |
+| overlap products + upload of member *n* with rollout of *n+1* (~85 s of the 570 s per member) | 271 | ~100 | none; code change in `hc_gpu_worker.py` |
+| 6 instead of 11 members per hindcast year (control + 5 perturbed) | 171 | ~75 | bias estimated from 120 instead of 220 runs; the correction is a mean shift, so the loss should be small — test on 26 Nov (drop m007–m011 and re-evaluate, no GPU needed) |
+| both of the above | 171 | ~65 | as above |
+| full hindcast every second week, the week between corrected with the previous week's hindcast (the 21 Nov safety-entry method) | 271 / 51 alternating | ~70 average | week-offset correction in alternate weeks |

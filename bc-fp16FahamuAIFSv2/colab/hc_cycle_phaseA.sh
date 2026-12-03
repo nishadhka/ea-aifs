@@ -6,6 +6,8 @@
 #          index truth after the EDA requests -- every product saved to source.coop when made
 # Resumable: everything already on source.coop is skipped, so a relaunch on a new runtime
 # (Colab ends CPU runtimes without warning) continues where the last one stopped.
+# GPUs are NOT started from here: only after all 271 pkls are on source.coop and the user says go
+# (hc_colab.sh up NAME L4 MMDD enforces the count; COLAB_PLAN.md section 10.6).
 #
 #   bash hc_cycle_phaseA.sh MMDD YYYYMMDD          e.g. bash hc_cycle_phaseA.sh 1126 20261126
 #   log: /content/cycle_<MMDD>.log ("### ... PHASE A DONE", "### ... CYCLE A DONE")
@@ -57,3 +59,5 @@ wait $P_PERT; say "PHASE A DONE"
 say "index truth (CDS, one request at a time)"
 python3 -u era5_truth_indices.py $MD 2006 2025 > /content/idx_$MD.log 2>&1; SAVE truth/truth_idx /content/bc/truth_idx/*.npz
 say "CYCLE A DONE"
+N=$(cd $BC/colab && python3 -c "import sc_io; print(sum(k.endswith('.pkl') for k,_ in sc_io.ls(sc_io.BASE+'/hc-inputs-tmp/$MD/')))")
+say "pkls on source.coop: $N/271 -- GPUs only at 271/271 and after the user says go (COLAB_PLAN 10.6)"

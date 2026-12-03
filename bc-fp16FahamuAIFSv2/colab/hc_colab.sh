@@ -2,7 +2,9 @@
 # Local driver for the Colab hindcast (COLAB_PLAN.md). Runs on the gateway box, which has
 # the `colab` and `source-coop` CLIs logged in.
 #
-#   hc_colab.sh up    NAME [cpu|L4|A100|...]  create the runtime and write its ssh config
+#   hc_colab.sh up    NAME cpu                create a high-RAM CPU runtime and write its ssh config
+#   hc_colab.sh up    NAME L4 MMDD            GPU runtime -- refused unless all 271 pkls of MMDD are
+#                                             on source.coop (HC_FORCE_GPU=1 overrides; user's call only)
 #   hc_colab.sh push  NAME                    code tarball (+ ~/.ecmwfapirc on CPU runtimes)
 #   hc_colab.sh creds NAME                    source.coop S3 credentials -> /root/.sc.env (600)
 #   hc_colab.sh sh    NAME 'command'          run a command over ssh
@@ -51,6 +53,20 @@ fi
 case $CMD in
   up)
     ACC=${1:-cpu}
+    if [ "$ACC" != cpu ]; then
+      # GPU gate (RUNBOOK_20261126 section 5): no GPU runtime until ALL starting states of the
+      # cycle are on source.coop -- GPUs that wait for pkls burn ~2.3 CU/h each for nothing
+      # (12 Nov: ~25 CU). Override only on the user's say-so: HC_FORCE_GPU=1.
+      MD=${2:-}; NEED=${HC_NEED_PKLS:-271}
+      [ -n "$MD" ] || { echo "GPU gate: give the cycle: hc_colab.sh up $NAME $ACC MMDD"; exit 4; }
+      if [ "${HC_FORCE_GPU:-0}" != 1 ]; then
+        N=$(cd "$HERE" && "${HC_PY:-$HOME/venvs/realvenv/bin/python}" -c "
+import sc_io; print(sum(k.endswith('.pkl') for k,_ in sc_io.ls(sc_io.BASE+'/hc-inputs-tmp/$MD/')))") \
+          || { echo "GPU gate: could not count pkls on source.coop; not starting $ACC"; exit 4; }
+        [ "$N" -ge "$NEED" ] || { echo "GPU gate: only $N/$NEED pkls for $MD on source.coop; not starting $ACC"; exit 4; }
+        echo "GPU gate: $N/$NEED pkls for $MD on source.coop -- ok"
+      fi
+    fi
     if [ "$ACC" = cpu ]; then colab new -s "$NAME" --high-mem; else colab new -s "$NAME" --gpu "$ACC"; fi
     write_cfg; colab usage 2>&1 | grep -E 'rate|balance' ;;
   push)
