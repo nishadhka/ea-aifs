@@ -1,0 +1,34 @@
+# staggered-grid-wrf-gpu: WRF on one GPU (gpuwm / ArWen) for East Africa and AIFS-ENS v2 downscaling
+
+Sizing studies, configs and runners for running WRF-ARW on a single GPU with **gpuwm 3.0.5** (ArWen, the CUDA port of
+WRF; WOOF namelists) on an RTX 5000 Ada (30 GiB). Written 2026-11-24 to 2026-11-25. Memory and disk figures come from
+`gpuwm check` and gpuwm's estimators on a CPU-only install; run times are scaled from timings on other cards.
+**Nothing here has run on the GPU yet.** Paths such as `/tank` and `/var/tmp` refer to that machine's disks.
+
+The aim is a WRF training set at 6 km (staggered, native WRF grid) for a downscaler applied to AIFS-ENS v2 output,
+plus IFS-driven forecast setups from 12 km down to sub-km over Greater Nairobi.
+
+## Documents
+
+| File | What |
+|---|---|
+| `PLAN.md` | East Africa (15S-25N, 20-53E) from IFS: 12 km / 3 km Kenya nest test plan, IFS 0.1 deg at 3 and 6 km, 156-run training cost (local, Colab T4, rented, CPU cluster), Mac M3 feasibility |
+| `COMPUTE-EXPLAINED.md` | What WRF solves in each cell, why cost scales as dx^-3, Fortran MPI patches/halos vs GPU-resident kernels, worked 6 km example |
+| `era5-6km/PLAN-ERA5-6KM.md` | 3-year (2023-2025) ERA5-driven 6 km training set: re-initialised vs spectrally nudged designs, memory, GPU time, storage, pilot |
+| `era5-6km/AIFS-WRF-VARIABLES.md` | Spectral nudging in WRF, model levels vs pressure levels (10 hPa top for 50 hPa), mapping of the 119 AIFS-ENS v2 fields to WRF output |
+| `nairobi/NAIROBI-SUBKM.md` | IFS 0.25 deg -> 12 -> 3 -> 0.75 km and IFS 0.1 deg -> 3 -> 0.75/0.6/0.5 km over Greater Nairobi; largest sub-km nest that fits |
+
+## Configs and scripts
+
+| File | What |
+|---|---|
+| `ea12_smoke6h`, `ea12_10d`, `ea12_3km_kenya_24h`, `ea12_3km_kenya_10d`, `ea6_10d` (`.toml` + `.namelist.wps`) | IFS-driven East Africa test runs (12 km, 12 + 3 km Kenya nest, 6 km from IFS 0.1 deg) |
+| `ea.geojson`, `kenya.geojson`, `nairobi/greater-nairobi.geojson` | Domain polygons for `gpuwm domain --polygon` |
+| `run_test.sh` | Step-by-step runbook for the test runs (copy-paste, not end to end) |
+| `era5-6km/*_template.toml` + `.namelist.wps` | Templates: A `ea6_era5_reinit` (fits 30 GiB), B `ea6_era5_nudged_weekly` (needs 48 GB), C `ea7_era5_nudged_weekly` |
+| `era5-6km/make_segments.py` | Writes `segments/<design>/<id>/` configs for 2023-01-01 to 2026-01-01 (548 / 157 / 157). Generated output is not committed; rerun to rebuild |
+| `era5-6km/run_segments.sh` | Sequential runner: `gpuwm go`, `gpuwm ml-export --append` into one Zarr, clean up |
+| `nairobi/s1_*`, `nairobi/s2_*` | Ladder 1 (IFS 0.25 deg) and ladder 2 (IFS 0.1 deg) sub-km configs |
+
+Before running any config: set the cycle date (`[experiment] start_time` and `[fetch] cycle`), download the geography
+(`gpuwm fetch-geog --config ...`), and run `gpuwm check --vram-gib 30` on it.
