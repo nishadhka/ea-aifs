@@ -426,7 +426,8 @@ below 271 (`HC_FORCE_GPU=1` overrides, only on the user's say-so). Phase A (CPU,
 may take a day when MARS tape is slow (3 Dec: 2012 control 4.3 h); that wait costs ~0.3 CU/h on
 CPU instead of ~4.7 CU/h on two idle L4s.
 
-**Weekly budget with the rule** (rates of 26 Nov: L4 2.33 CU/h, CPU 0.26 CU/h; 9.5 min per member on one L4):
+**Weekly budget with the rule** (rates of 26 Nov: L4 2.33 CU/h, CPU 0.26 CU/h; 9.5 min per member on one L4;
+on 4–5 Dec the L4 cost **2.73 CU/h** and the 3 Dec cycle 130 CU — scale the GPU rows by 1.17):
 
 | Item | Hours | CU |
 |---|---|---|
