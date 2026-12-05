@@ -1,0 +1,252 @@
+Assembled from the run logs in /tank/projects (chain_20261203.log, proto_gcs_20261203_all50.log,
+proto_gcs_20261203_control51.log, run_1203_*.log, step3c_1203_live.log, crma_layer3_20261015.log).
+Compute ran in one background shell via chain_20261203.sh, so this is the genuine output of each
+stage rather than a literal interactive paste. Per-member blocks and the registration table are
+trimmed where marked.
+
+51 members: 1-50 IFS open-data pf, 51 = unperturbed control from HRES oper/wave 0 h.
+
+================================================================================
+Step 0 - open-data pre-check (2026-12-04 11:32 UTC)
+================================================================================
+$ python run-pre50r1-dates/check_open_data_inputs.py --date 20261203
+=== ECMWF open data 20261203 00z (gcs) ===
+  AIFS v2: RUNNABLE
+      sfc     9/9
+      sol     2/2
+      pl      6/6
+      levels  14/14
+      wave    11/11
+
+================================================================================
+CRMA layer 3 for 20261015 - before its stores are purged (never extracted until now)
+================================================================================
+$ python -u epistemic-reasoning-risk/crma_layer3_extract.py \
+    --store /tank/projects/aifs-run/20261015_0000/icechunk_o96 --cycle 20261015 \
+    --crma-repo /home/ezra/crma --out /tank/projects/crma_layer3
+        [... members trimmed ...]
+wrote /tank/projects/crma_layer3/20261015: 268,200 evidence rows, 50 members -- manifest.json
+
+================================================================================
+Disk - purge before the cycle (authorised 2026-12-04)
+================================================================================
+$ rm -rf /tank/projects/aifs-run/20261015_0000/{icechunk_o96,icechunk_n320_aiwq,input_states}
+  kept: aiwq/  mjo_probs_20261015.nc  nc_1p5deg/ (50 files)  ts_days_probs_20261015_tracked.nc  ts_terciles/
+  confirmed first: /tank/projects/mjo_model_clim/bands_20261015.npz, /tank/projects/crma_layer3/20261015/,
+                   /tank/projects/bc-aifs/weekly/20261015.npz
+tank/projects  free 76.7 GB -> 324 GB
+
+================================================================================
+chain_20261203.sh - Step 1 -> ... -> 9/9, one chain
+================================================================================
+### 12-04 12:02 Step 1 — pkls, pf members 1-50 (gcs)
+### 12-04 12:35 Step 1 — member 51, the control (HRES oper/wave 0 h)
+### 12-04 12:36 Step 1 ended with 51 pkls
+### 12-04 12:36 control sanity check (member 51 vs pf spread)
+### 12-04 12:36 waiting for >= 14 GB free GPU memory
+### 12-04 12:36 GPU free: 30192 MiB
+### 12-04 12:36 Step 2 — tier-B rollout, 51 members
+### 12-04 17:22 Step 2 done
+### 12-04 17:22 3a — regrid 432-792 h to 1.5 deg
+### 12-04 17:31 free the pkls (Step 2 is done)
+### 12-04 17:31 AI-WQ climatologies: quintile edges and TS terciles for 20261221, 20261228
+### 12-04 17:34 3b — quintiles
+validate OK; 2t P(Q5) unweighted: 0.383
+### 12-04 17:35 3b validated
+### 12-04 17:35 TS days — tracker on the N320 sidecar
+### 12-04 17:42 MJO — VPM -> RMM basis
+### 12-04 17:46 TS+MJO dry run
+### 12-04 17:46 3c — submit tas/mslp/pr
+### 12-04 17:51 TS+MJO submit
+### 12-04 17:53 verify on AI-WQ
+### 12-04 17:53 CYCLE COMPLETE — 9/9 submitted and verified
+
+================================================================================
+Step 1 - pkls (members 1-50, GCS) and member 51 (the control)
+================================================================================
+  TOTAL member 1: 112 fields, 47.8s
+        [... members 2-50 trimmed, every one logged 112/112 fields ... -> OK ...]
+DONE source=gcs: 50/50 ok
+  total 33.1 min (0.55 h), avg 39.0s/member
+
+$ ... --members 51 --control-member 51 ...
+  TOTAL member 51 (control, HRES oper/wave 0h): 112 fields, 43.5s
+  total 0.7 min (0.01 h), avg 43.5s/member
+
+$ python ../bc-fp16FahamuAIFSv2/check_control_pkl.py $BASE/input_states 51
+2t         mean z=  0.70  rms ratio= 0.48  nan ctl/pf=0.000/0.000
+msl        mean z=  0.67  rms ratio= 0.41  nan ctl/pf=0.000/0.000
+q_850      mean z=  0.09  rms ratio= 0.58  nan ctl/pf=0.000/0.000
+sd         mean z=  6.11  rms ratio= 0.62  nan ctl/pf=0.683/0.683
+swh        mean z=  1.63  rms ratio= 1.13  nan ctl/pf=0.303/0.303
+t_850      mean z=  0.76  rms ratio= 0.49  nan ctl/pf=0.000/0.000
+z_500      mean z=  0.35  rms ratio= 0.33  nan ctl/pf=0.000/0.000
+112 fields, 0 flagged: []
+
+================================================================================
+Step 2 - tier-B rollout to 792 h, 51 members (tail)
+================================================================================
+    [OK] member 001: stored 132/132 steps, 132 commits (last EMF04G9M998PC2HW0QB0) in 288.5s
+        [... members 2-50 trimmed ...]
+    [OK] member 051: stored 132/132 steps, 132 commits (last X6A999X077HS9VNVH0R0) in 419.3s
+
+[TAG] icechunk_o96: cycle-20261203_0000 -> X6A999X077HS9VNVH0R0 (51/51 members)
+
+[TAG] icechunk_n320_aiwq: cycle-20261203_0000 -> ZA5PTR5HB6W2JMVPQF8G (51/51 members)
+
+======================================================================
+DONE: 51 written, 0 skipped, 0 failed of 51 members -> /tank/projects/aifs-run/20261203_0000/icechunk_o96
+======================================================================
+4 h 46 m, mean 336.3 s/member (max 424.8 s).
+
+================================================================================
+3a - regrid 432-792 h to 1.5 deg (tail)
+================================================================================
+✅ Successful: 51/51 members
+⏱️  Total time: 8.5 minutes
+
+================================================================================
+AI-WQ climatologies - ecbox password, temp dir first (run_1203_aiwq_clim.log)
+================================================================================
+20261221 tas AI-WQ -> /tank/projects/aifs-run/20261203_0000/aiwq
+20261221 mslp AI-WQ -> /tank/projects/aifs-run/20261203_0000/aiwq
+20261221 pr AI-WQ -> /tank/projects/aifs-run/20261203_0000/aiwq
+20261221 TS AI-WQ -> /tank/projects/aifs-run/20261203_0000/ts_terciles
+20261228 tas AI-WQ -> /tank/projects/aifs-run/20261203_0000/aiwq
+20261228 mslp AI-WQ -> /tank/projects/aifs-run/20261203_0000/aiwq
+20261228 pr AI-WQ -> /tank/projects/aifs-run/20261203_0000/aiwq
+20261228 TS AI-WQ -> /tank/projects/aifs-run/20261203_0000/ts_terciles
+  (both weeks are AI-WQ climatology-error weeks; downloaded 2026-12-04, after the correction)
+
+================================================================================
+3b - quintile probabilities (tail)
+================================================================================
+Quintile probability statistics:
+
+  msl_quintiles:
+    Q1 (0.2): 0.177 mean probability
+    Q2 (0.4): 0.166 mean probability
+    Q3 (0.6): 0.170 mean probability
+    Q4 (0.8): 0.197 mean probability
+    Q5 (1.0): 0.290 mean probability
+
+  2t_quintiles:
+    Q1 (0.2): 0.244 mean probability
+    Q2 (0.4): 0.117 mean probability
+    Q3 (0.6): 0.118 mean probability
+    Q4 (0.8): 0.138 mean probability
+    Q5 (1.0): 0.383 mean probability
+
+  tp_quintiles:
+    Q1 (0.2): 0.247 mean probability
+    Q2 (0.4): 0.174 mean probability
+    Q3 (0.6): 0.168 mean probability
+    Q4 (0.8): 0.175 mean probability
+    Q5 (1.0): 0.236 mean probability
+
+================================================================================
+TS storm days - tracker on the N320 sidecar
+================================================================================
+        [... members 1-39 trimmed ...]
+    member 40/51 done (15 tracks)
+    member 50/51 done (8 tracks)
+    member 51/51 done (5 tracks)
+  !! degenerate terciles (lower == upper) for 2026-12-21/ATL, 2026-12-21/NWP, 2026-12-28/ATL, 2026-12-28/NWP: under AI-WQ's partition every count lands in 'above' there, and its scorer masks the observation to NaN anyway (conditional_obs_probs `all_equal`), so those basin-weeks are NOT scoreable. The 0/0/1 emitted for them is arithmetic, not a forecast - it keeps the submission check's sum-to-1 satisfied.
+  wrote /tank/projects/aifs-run/20261203_0000/ts_days_probs_20261203_tracked.nc   (8.2 tracks/member)
+  week from 2026-12-21:
+    ATL   mean   1.2 d  range 0-8  terciles 0/0  P(below/near/above) = 0.00/0.00/1.00
+    NWP   mean   0.5 d  range 0-2  terciles 0/0  P(below/near/above) = 0.00/0.00/1.00
+    SWIO  mean   0.2 d  range 0-3  terciles 0/2  P(below/near/above) = 0.00/0.94/0.06
+    SEIO  mean   1.0 d  range 0-7  terciles 0/2  P(below/near/above) = 0.00/0.73/0.27
+  week from 2026-12-28:
+    ATL   mean   0.7 d  range 0-5  terciles 0/0  P(below/near/above) = 0.00/0.00/1.00
+    NWP   mean   0.4 d  range 0-4  terciles 0/0  P(below/near/above) = 0.00/0.00/1.00
+    SWIO  mean   0.8 d  range 0-8  terciles 0/4  P(below/near/above) = 0.00/0.94/0.06
+    SEIO  mean   1.1 d  range 0-6  terciles 0/2  P(below/near/above) = 0.00/0.65/0.35
+
+================================================================================
+MJO - VPM on the O96 store, projected onto the RMM-fitted basis
+================================================================================
+        [... per-member progress and settings as in earlier cycles ...]
+    this forecast's own would have been: chi200=5.586e+06, u850=2.379e+00, u200=7.952e+00  -- ratios 1.14, 1.23, 1.45
+  wrote bands -> /tank/projects/mjo_model_clim/bands_20261203.npz
+  wrote /tank/projects/aifs-run/20261203_0000/mjo_probs_20261203.nc
+
+================================================================================
+TS + MJO dry run
+================================================================================
+TS period 1  (days 18-24, valid week 2026-12-21)
+    ATL   bounds    0/   0  mean  1.22 days  P(below,near,above) = 0.33,0.33,0.33  [degenerate bounds -> uniform 1/3]
+    NWP   bounds    0/   0  mean  0.51 days  P(below,near,above) = 0.33,0.33,0.33  [degenerate bounds -> uniform 1/3]
+    SWIO  bounds    0/   2  mean  0.18 days  P(below,near,above) = 0.00,0.94,0.06
+    SEIO  bounds    0/   2  mean  0.98 days  P(below,near,above) = 0.00,0.73,0.27
+    active columns ['SWIO', 'SEIO'] sum to [1. 1.]
+
+TS period 2  (days 25-31, valid week 2026-12-28)
+    ATL   bounds    0/   0  mean  0.67 days  P(below,near,above) = 0.33,0.33,0.33  [degenerate bounds -> uniform 1/3]
+    NWP   bounds    0/   0  mean  0.39 days  P(below,near,above) = 0.33,0.33,0.33  [degenerate bounds -> uniform 1/3]
+    SWIO  bounds    0/   4  mean  0.76 days  P(below,near,above) = 0.00,0.94,0.06
+    SEIO  bounds    0/   2  mean  1.10 days  P(below,near,above) = 0.00,0.65,0.35
+    active columns ['SWIO', 'SEIO'] sum to [1. 1.]
+
+MJO  valid 2026-12-10, 2026-12-17, 2026-12-24, 2026-12-31  (init +7/14/21/28)
+    modal category per lag: [1, 8, 8, 8]
+    P(inactive):            [0.02  0.    0.039 0.078]
+    !! miscalibrated -- see MJO_METHOD.md section 5
+
+DRY RUN: nothing submitted.
+
+================================================================================
+3c - submit tas / mslp / pr (6 files), 5 minutes
+================================================================================
+        [... per-file upload blocks and the registration table trimmed ...]
+SUBMISSION SUMMARY
+Mode: FP16-v2
+Date: 20261203
+Team: Fahamu
+Model: fp16FahamuAIFSv2
+Successful: 6
+Failed: 0
+
+================================================================================
+TS + MJO submission
+================================================================================
+        [... arrays as in the dry run, registration table trimmed ...]
+3/3 submitted
+
+================================================================================
+Verification - against the server, paginated
+================================================================================
+$ python check_submissions_paged.py --date 20261203
+20261203: 131 files across 2 page(s)
+  OK   tas  p1
+  OK   tas  p2
+  OK   mslp p1
+  OK   mslp p2
+  OK   pr   p1
+  OK   pr   p2
+  OK   TS   p1
+  OK   TS   p2
+  OK   MJO  p1
+
+9/9 present
+
+Full server metadata for the nine, from a paginated ECBox listing:
+
+  MJO_20261203_p1_Fahamu_fp16FahamuAIFSv2.nc        11,061 B   2026-12-04T17:53:39Z
+  TS_20261203_p1_Fahamu_fp16FahamuAIFSv2.nc         12,029 B   2026-12-04T17:52:06Z
+  TS_20261203_p2_Fahamu_fp16FahamuAIFSv2.nc         12,029 B   2026-12-04T17:52:53Z
+  mslp_20261203_p1_Fahamu_fp16FahamuAIFSv2.nc    1,182,087 B   2026-12-04T17:47:10Z
+  mslp_20261203_p2_Fahamu_fp16FahamuAIFSv2.nc    1,182,087 B   2026-12-04T17:47:57Z
+  pr_20261203_p1_Fahamu_fp16FahamuAIFSv2.nc      1,182,081 B   2026-12-04T17:48:54Z
+  pr_20261203_p2_Fahamu_fp16FahamuAIFSv2.nc      1,182,081 B   2026-12-04T17:49:42Z
+  tas_20261203_p1_Fahamu_fp16FahamuAIFSv2.nc     1,182,123 B   2026-12-04T17:50:30Z
+  tas_20261203_p2_Fahamu_fp16FahamuAIFSv2.nc     1,182,123 B   2026-12-04T17:51:18Z
+
+Window closes 2026-12-06 23:59 UTC; the last file landed with roughly 2.25 days to spare.
+
+================================================================================
+Disk
+================================================================================
+tank/projects  109 GB free (2026-12-05). Next cycle needs a purge (oldest full cycle: 20261022;
+extract its CRMA layer 3 first).
