@@ -235,7 +235,10 @@ def evaluate(md, y0, y1):
     lines += ["", "## MJO (AI-WQ RMM truth, global)", "",
               "| lead days | obs amplitude | model amplitude | raw: category hit / RMM error | mapped: category hit / RMM error |",
               "|---|---|---|---|---|"]
-    Xm = np.stack([M[y]["mjo"] for y in yrs])       # (n, k, 34, 2): every member
+    # equal member count per year: on 5 Dec 2026 one Colab L4 lacked the MJO inputs, so ~half
+    # the members of each year have no mjo_probs.nc -- use the smallest common count
+    kmin = min(M[y]["mjo"].shape[0] for y in yrs)
+    Xm = np.stack([M[y]["mjo"][:kmin] for y in yrs])   # (n, k, 34, 2)
     Yo = np.stack([T[y]["mjo"] for y in yrs])       # (n, 34, 2)
     k = Xm.shape[1]
     Yk = np.repeat(Yo[:, None], k, 1)               # each member paired with its year's truth
@@ -341,8 +344,11 @@ def rt_members(date):
     d = f"{S}/rt15/{date}"
     if not os.path.isdir(d):
         return []
+    # members need the MJO and index products too (5 Dec 2026: 27/51 lacked them); the raw TS
+    # submission file is built from every member's ts_days.nc by hc_cycle_eval.sh, not from here
     return sorted(os.path.join(d, m) for m in os.listdir(d)
-                  if os.path.exists(os.path.join(d, m, "ts_days.nc")))
+                  if all(os.path.exists(os.path.join(d, m, f))
+                         for f in ("ts_days.nc", "mjo_probs.nc", "indices.npz")))
 
 
 def apply(date, hindcast_md=None):
@@ -383,7 +389,8 @@ def apply(date, hindcast_md=None):
     ds.to_netcdf(f_ts)
 
     # ---- MJO: per lead-bin map fitted on all hindcast years
-    Xm = np.stack([M[y]["mjo"] for y in yrs]); Yo = np.stack([T[y]["mjo"] for y in yrs])
+    kmin = min(M[y]["mjo"].shape[0] for y in yrs)
+    Xm = np.stack([M[y]["mjo"][:kmin] for y in yrs]); Yo = np.stack([T[y]["mjo"] for y in yrs])
     Yk = np.repeat(Yo[:, None], Xm.shape[1], 1)
     coefs = {(a, b): mjo_fit(Xm[:, :, a:b + 1].reshape(-1, 2), Yk[:, :, a:b + 1].reshape(-1, 2))
              for a, b in MJO_BINS}

@@ -21,15 +21,17 @@ while [ ${#left[@]} -gt 0 ]; do
     if ! echo "$ls_out" | grep -q "\[$n\]"; then
       echo "$(date -u +%H:%M) $n: gone"; continue
     fi
-    st=$(timeout 60 "$HERE/hc_colab.sh" sh "$n" \
-         "test -f /content/worker_$MD.log && echo SUMMARY; ps aux | grep -q '[h]c_gpu_worker.py' && echo ALIVE" 2>/dev/null)
-    if [ $? -ne 0 ]; then next+=("$n"); continue; fi          # ssh slot busy: try next pass
+    st=$(timeout 180 "$HERE/hc_colab.sh" sh "$n" \
+         "test -f /content/worker_$MD.log && echo SUMMARY; ps aux | grep -q '[h]c_gpu_worker.py' && echo ALIVE; echo CHECKED" 2>/dev/null)
+    # the check ends with `echo CHECKED`: without it a dead worker made the command return 1
+    # (grep found nothing), which read as "connection busy" -- the L4s were never stopped (5 Dec)
+    if ! echo "$st" | grep -q CHECKED; then next+=("$n"); continue; fi   # connection failed: next pass
     if echo "$st" | grep -q SUMMARY && ! echo "$st" | grep -q ALIVE; then
-      summ=$(timeout 60 "$HERE/hc_colab.sh" sh "$n" "grep -E '^WORKER|FAILED|Error' /content/worker_$MD.log | tail -2" 2>/dev/null)
+      summ=$(timeout 180 "$HERE/hc_colab.sh" sh "$n" "grep -E '^WORKER|FAILED|Error' /content/worker_$MD.log | tail -2" 2>/dev/null)
       timeout 90 colab stop -s "$n" >/dev/null 2>&1
       echo "$(date -u +%H:%M) $n: worker exited, runtime stopped | $summ"
     else
-      timeout 60 "$HERE/hc_colab.sh" creds "$n" >/dev/null 2>&1
+      timeout 300 "$HERE/hc_colab.sh" creds "$n" >/dev/null 2>&1
       next+=("$n")
     fi
   done
