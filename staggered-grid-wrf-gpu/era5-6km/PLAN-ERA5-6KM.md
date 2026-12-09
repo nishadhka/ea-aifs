@@ -137,6 +137,13 @@ no nudging inside the boundary layer, moisture not nudged.
   from ERA5. That suits a downscaler applied to AIFS-ENS, which also starts from analysed land states.
 * At inference, AIFS-ENS fields get smoother with lead time, while training sees ERA5. Evaluate the downscaler by lead time.
 
+## Update 2026-12-09: first measured speed on this card
+
+The 12 km + 6 km test run (`../test-12km-6km/README.md`) ran at about 35 ns per cell per step, about 3.4x faster than the
+100-145 ns these tables assume. If that holds on longer and more convective runs, divide every GPU-hour, wall-time and rental
+figure in sections 3 and 9 by about 3: for example design A (3 years) about 1,700 GPU-h (about 2.5 months on this card), and
+8-year weekly `nudged7` about 3,000 GPU-h (about 4 months). The tables are left as first written until the pilot confirms it.
+
 ## 9. Extension: weekly Monday starts, 2019-2026, as a CERRA-like 6 km target for a U-Net downscaler
 
 Added 2026-12-09. The goal is an East Africa stand-in for CERRA (5.5 km) in the method of the Hugging Face blog

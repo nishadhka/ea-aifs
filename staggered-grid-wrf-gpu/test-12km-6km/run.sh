@@ -35,15 +35,15 @@ cd "$WORK"
 gpuwm check ea12-6_smoke6h.toml --alloc
 gpuwm go ea12-6_smoke6h.toml --dry-run
 
-## Step 3: 6 h smoke test, about 1.5 h GPU plus preparation. Proves fetch -> prepare -> 12 km + 6 km nest -> history.
+## Step 3: 6 h smoke test (measured 2026-12-09: 27 min including preparation). Proves fetch -> prepare -> 12 km + 6 km nest -> history.
 gpuwm go ea12-6_smoke6h.toml --outdir run-smoke6h --run-stamp off --products none --keep-checkpoints 1
 #   look at: run-smoke6h/wrfout_d01_* and wrfout_d02_* (T2, RAINNC, U10/V10), the run log's ms/step per domain,
 #   and nvidia-smi peak memory against the 25.95 GiB estimate.
 
-## Step 4: 24 h, about 5.4 h GPU (4.3-8.1), about 28 GiB of output (history 22 GiB + one checkpoint)
+## Step 4: 24 h (measured: 98 min; history 18 GiB, run folder 26 GiB, prepared inputs 14 GiB)
 gpuwm go ea12-6_24h.toml --outdir run-24h --run-stamp off --products none --keep-checkpoints 1
 
-## Step 5 (optional): the full 10-day forecast, about 2.3 days of GPU time (1.8-3.4), about 77 GiB of output
+## Step 5 (optional): the full 10-day forecast, about 16 h at the measured speed, about 77 GiB of output
 ## at 3-hourly history (WORK on /var/tmp has 407 GiB free).
 gpuwm go ea12-6_10d.toml --outdir run-10d --run-stamp off --products none --keep-checkpoints 1
 

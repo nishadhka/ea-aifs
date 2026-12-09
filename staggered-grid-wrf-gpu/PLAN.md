@@ -257,3 +257,10 @@ or use the Mac as a client to the Linux GPU machine.
 The full explanation is in **`COMPUTE-EXPLAINED.md`**: the equations solved in every cell, the time stepping, why cost grows as dx^-3,
 the per-cell memory that caps grid size on one card, how Fortran WRF splits the grid across cluster cores with MPI halo exchanges,
 how ArWen runs the same numerics as about 1,200 GPU kernels per step on a grid held entirely on the card, and the Mac M3 details.
+
+## 13. Measured on this machine (2026-12-09)
+
+A 24 h IFS-driven run with a 12 km outer grid and a 6 km East Africa nest ran in 95 min on the RTX 5000 Ada
+(1.58 GPU-h per simulated day, about 35 ns per cell per step), about 3.4x faster than the scaled estimates used throughout
+this plan (100-145 ns). Details: `test-12km-6km/README.md`. If confirmed on longer runs, the GPU-hour and cost figures in
+sections 2-12 drop by about 3x, and the GPU-vs-CPU-cluster advantage in section 10 grows by the same factor.

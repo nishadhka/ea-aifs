@@ -1,7 +1,7 @@
 # Test run: one IFS start, 12 km outer grid -> 6 km East Africa nest, on this machine (RTX 5000 Ada, 30 GiB)
 
-Written 2026-12-09. Configs made by `gpuwm domain` (gpuwm 3.0.5) and passed by `gpuwm check --vram-gib 30 --free-gib 29.5`
-apart from the geography, which is not downloaded yet. Run times are scaled from timings on other cards; **not yet run here.**
+Written 2026-12-09. Configs made by `gpuwm domain` (gpuwm 3.0.5). **Run on this machine on 2026-12-09** (smoke 6 h and 24 h
+from the IFS 2026-12-08 00Z cycle): see "Measured results" below. The 10-day config has not been run.
 
 ## Setup
 
@@ -18,7 +18,7 @@ Both grids are resident on the card together: **25.95 GiB estimated peak, 3.05 G
 decode phase is not priced for this source, so `gpuwm check --alloc` on the card is the real test).
 An 800 km buffer on d01 (464 x 544) also fits, with about 1 GiB less to spare.
 
-## Configs and expected cost
+## Configs and expected cost (estimates made before the run; see the measured results)
 
 | Config | Forecast | GPU time (estimate) | Output (history + one checkpoint) |
 |---|---|---|---|
@@ -47,3 +47,34 @@ Ethiopian Highlands, Lake Victoria and the coast; no instability on the Rift esc
   so the 6 km run can afford 56 levels and the 10 hPa top the AIFS 50 hPa level needs. Parent history must be frequent (hourly or better).
 * **5.5 km** cannot nest in 12 km (the ratio must be a whole number). Use an 11 km parent (ratio 2) or a 16.5 km parent (ratio 3).
 * **AIFS as the driver**: gpuwm also has an `aifs` source, so the same chain can later be driven by AIFS instead of IFS.
+
+## Measured results (2026-12-09, RTX 5000 Ada, gpuwm 3.0.5, IFS 2026-12-08 00Z)
+
+| | Smoke 6 h | 24 h |
+|---|---|---|
+| `gpuwm check --alloc` (on the card) | PASS 3/3 gates: forecast 24.85 GiB of a 27.35 GiB budget | same |
+| GPU memory in use during the forecast | 26.0 GiB (includes 1.35 GiB held by another process) | same |
+| Forecast wall time | about 24 min | **95 min** (hourly history on both grids) |
+| Whole `gpuwm go` (fetch, prepare, forecast) | 27 min | 98 min |
+| History written | 14 files, 5 GiB | 50 files, 18 GiB |
+| Run folder incl. one checkpoint / prepared inputs | 13 GiB / 13 GiB | 26 GiB / 14 GiB |
+| NaNs | none | none |
+
+**Speed: about 1.58 GPU-hours per simulated day for 12 km + 6 km together** (16-17x faster than real time), against the
+5.4 h estimated beforehand: about **3.4x faster than the scaled estimate**. That is about 35 ns per cell per step averaged over
+both grids (1.6e11 cell-steps per simulated day), where the estimates assumed 100-145 ns. One 24 h December case only:
+confirm on the 10-day run and in a convective season (MAM long rains) before re-basing budgets on it.
+
+Projected from this measurement: the 10-day forecast about 16 h; 6 km East Africa alone about 1.1 h per simulated day.
+
+Sanity checks on the 24 h output (6 km grid): 24 h rain max 165 mm, 21 % of cells above 1 mm; vertical wind up to 12.6 m/s
+(5.5 m/s on 12 km, so the nest resolves convective updrafts); T2 at 00Z: Nairobi 18.4 C, Addis Ababa 15.4 C, Kampala 20.8 C,
+Dar es Salaam 28.2 C. Not yet compared with observations or IMERG.
+
+Notes from running it:
+* PyPI downloads from this machine ran at 24-45 KB/s. The GPU build was installed from a PyPI mirror with every wheel checked
+  against PyPI's SHA-256 (`uv pip compile --generate-hashes` against pypi.org, then `uv pip install --require-hashes` from the mirror).
+* IFS open data for this cycle came from `data.ecmwf.int` (about 0.3-0.9 MiB/s); it keeps only the last few days, so fetch soon after the cycle.
+* `gpuwm go` re-prepared the 24 h inputs that a `--prepare-only` run with a different gpuwm install had made (the old copy
+  was kept as `prep.superseded-*`, 14 GiB). Prepare and run with the same install.
+* Outputs are in `/var/tmp/ea12-6/run-smoke6h` and `/var/tmp/ea12-6/run-24h` (not in the repository).
