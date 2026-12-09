@@ -14,7 +14,7 @@ plus IFS-driven forecast setups from 12 km down to sub-km over Greater Nairobi.
 |---|---|
 | `PLAN.md` | East Africa (15S-25N, 20-53E) from IFS: 12 km / 3 km Kenya nest test plan, IFS 0.1 deg at 3 and 6 km, 156-run training cost (local, Colab T4, rented, CPU cluster), Mac M3 feasibility |
 | `COMPUTE-EXPLAINED.md` | What WRF solves in each cell, why cost scales as dx^-3, Fortran MPI patches/halos vs GPU-resident kernels, worked 6 km example |
-| `era5-6km/PLAN-ERA5-6KM.md` | 3-year (2023-2025) ERA5-driven 6 km training set: re-initialised vs spectrally nudged designs, memory, GPU time, storage, pilot |
+| `era5-6km/PLAN-ERA5-6KM.md` | ERA5-driven 6 km training set: re-initialised vs spectrally nudged designs, memory, GPU time, storage, pilot; section 9: weekly Monday starts 2019-2026 as a CERRA-like target for a U-Net downscaler of AIFS-ENS |
 | `era5-6km/AIFS-WRF-VARIABLES.md` | Spectral nudging in WRF, model levels vs pressure levels (10 hPa top for 50 hPa), mapping of the 119 AIFS-ENS v2 fields to WRF output |
 | `nairobi/NAIROBI-SUBKM.md` | IFS 0.25 deg -> 12 -> 3 -> 0.75 km and IFS 0.1 deg -> 3 -> 0.75/0.6/0.5 km over Greater Nairobi; largest sub-km nest that fits |
 
@@ -26,8 +26,9 @@ plus IFS-driven forecast setups from 12 km down to sub-km over Greater Nairobi.
 | `ea.geojson`, `kenya.geojson`, `nairobi/greater-nairobi.geojson` | Domain polygons for `gpuwm domain --polygon` |
 | `run_test.sh` | Step-by-step runbook for the test runs (copy-paste, not end to end) |
 | `era5-6km/*_template.toml` + `.namelist.wps` | Templates: A `ea6_era5_reinit` (fits 30 GiB), B `ea6_era5_nudged_weekly` (needs 48 GB), C `ea7_era5_nudged_weekly` |
-| `era5-6km/make_segments.py` | Writes `segments/<design>/<id>/` configs for 2023-01-01 to 2026-01-01 (548 / 157 / 157). Generated output is not committed; rerun to rebuild |
+| `era5-6km/make_segments.py` | Writes `segments/<design>/<id>/` configs; default 2023-2025 (548 / 157 / 157), or e.g. `--from 2019-01-01 --to 2027-01-01 --monday` for 418 weekly Monday segments. Generated output is not committed; rerun to rebuild |
 | `era5-6km/run_segments.sh` | Sequential runner: `gpuwm go`, `gpuwm ml-export --append` into one Zarr, clean up |
+| `test-12km-6km/` | One-start IFS test: 12 km outer grid with a concurrent 6 km East Africa nest (25.95 GiB), smoke 6 h / 24 h / 10-day configs, `run.sh` runbook, README |
 | `nairobi/s1_*`, `nairobi/s2_*` | Ladder 1 (IFS 0.25 deg) and ladder 2 (IFS 0.1 deg) sub-km configs |
 
 Before running any config: set the cycle date (`[experiment] start_time` and `[fetch] cycle`), download the geography

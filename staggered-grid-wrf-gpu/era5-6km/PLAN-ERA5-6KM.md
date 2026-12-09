@@ -121,7 +121,7 @@ fix the design and physics, and run the 3 years.
 | `AIFS-WRF-VARIABLES.md` | Spectral nudging explained; WRF levels vs pressure levels; AIFS-ENS v2 variable mapping |
 | `ea6_era5_nudged_weekly_template.toml` + `.namelist.wps` | Design B template (6 km, 192 h, spectral nudging, needs 48 GB) |
 | `ea7_era5_nudged_weekly_template.toml` + `.namelist.wps` | Design C template (7 km, 192 h, spectral nudging) |
-| `make_segments.py` | Writes `segments/<design>/<id>/{config.toml,namelist.wps}` and `index.csv` (already run: 548 / 157 / 157 segments) |
+| `make_segments.py` | Writes `segments/<design>/<id>/{config.toml,namelist.wps}` and `index.csv`. Default 2023-2025 (548 / 157 / 157 segments); `--from/--to/--monday` for other periods (section 9) |
 | `run_segments.sh` | Sequential runner: run, `ml-export` into one Zarr, clean up (not yet run; keeps native runs until the extraction script exists) |
 
 Nudging settings (B and C): spectral, cutoff 3 waves in x and 4 in y (about 1,200 km), relaxation 1/3600 s^-1
@@ -136,3 +136,78 @@ no nudging inside the boundary layer, moisture not nudged.
 * Design A re-reads ERA5 soil moisture and SST at every start, so the land state never drifts
   from ERA5. That suits a downscaler applied to AIFS-ENS, which also starts from analysed land states.
 * At inference, AIFS-ENS fields get smoother with lead time, while training sees ERA5. Evaluate the downscaler by lead time.
+
+## 9. Extension: weekly Monday starts, 2019-2026, as a CERRA-like 6 km target for a U-Net downscaler
+
+Added 2026-12-09. The goal is an East Africa stand-in for CERRA (5.5 km) in the method of the Hugging Face blog
+"Downscaling a weather forecasting model" (Scharfmann et al., 2026): train a small residual U-Net on pairs
+(ERA5 0.25 deg interpolated to the fine grid, fine target at the same time), then feed it AIFS-ENS members at inference.
+
+### 9.1 How the blog's model is trained, and the East Africa version
+
+| | Blog (France) | East Africa version |
+|---|---|---|
+| Coarse input | ERA5 0.25 deg, interpolated to the fine grid | same |
+| Fine target | CERRA 5.5 km (a regional reanalysis with data assimilation) | WRF 6 km (or 5.5 km) driven by ERA5, spectrally nudged; **no data assimilation** |
+| What the net predicts | the residual: fine target minus interpolated ERA5 | same, per variable |
+| Extra inputs | static fields (elevation, height difference, land fraction, distance to sea, lon/lat), season, time of day | same, from the WRF static grid |
+| Spread | fresh noise each forward pass | same |
+| Loss | fair CRPS, land points only | same |
+| Size | about 2M parameters, 1 variable (2 m temperature), 6 training years, about 1 h on one GPU | about 90 fields (AIFS pressure levels and surface), so a larger net (roughly 10-50M parameters) trained on patches: tens of GPU-hours, small next to WRF |
+| Inference | AIFS-ENS members treated as if they were ERA5 | every AIFS-ENS v2 member and lead time |
+
+The approach is model-agnostic because the net only sees "an ERA5-like coarse field plus static maps"; any global model
+that looks like ERA5 (AIFS-ENS, IFS) can be fed in without retraining.
+
+### 9.2 The weekly Monday design
+
+* **418 segments**, kept weeks Monday 00Z to Monday 00Z from 2018-12-31 to 2027-01-01 (2,923 kept days; the last week is clipped).
+  Each run starts on the Sunday: 192 h = 24 h spin-up (discarded) + 7 days kept. Same templates as designs B and C.
+* **Spectral nudging is required.** Without it a 7-day free run drifts from ERA5, and day 3-7 pairs no longer show the same weather.
+* Generate: `python3 make_segments.py nudged6 --from 2019-01-01 --to 2027-01-01 --monday` (or `nudged7`).
+* Training needs ERA5 only (free, keyless, every year), so the IFS archive problem of a daily-forecast design does not arise.
+
+### 9.3 Cost (GPU-hours on the RTX 5000 Ada; scaled estimates, as in section 3)
+
+| Setup | GPU memory | GPU-h | This card | Rented RTX PRO 6000 (2.5x, $0.6-2.1/h) | Rented RTX 6000 Ada / L40S 48 GB (1.5x, $0.8-1.5/h) |
+|---|---|---|---|---|---|
+| 5.5 km, weekly, nudged (no template yet) | about 39 GiB (estimate): 48 GB card | 18.6k | does not fit | $4.5k-15.6k (7.4k h) | $9.9k-18.6k |
+| **6 km, weekly, nudged** (`nudged6`) | 36.3 GiB (checked): 48 GB card | **13.6k** | does not fit | **$3.3k-11.4k** (5.4k h) | $7.2k-13.6k |
+| 7 km, weekly, nudged (`nudged7`) | 27.7 GiB: fits | 10.0k | about 14 months, about $600 electricity | $2.4k-8.4k | |
+| 6 km, re-initialised every 2 days (`reinit`, 2019-2026) | 25.9 GiB: fits | 13.9k | about 19 months | $3.3k-11.7k | |
+| *For comparison: 5.5 km, daily 10-day forecasts* | 25.9 GiB (45 levels) | *152k* | *17 years* | *$36k-128k* | |
+
+Cost follows simulated days, not the number of starts: weekly and 2-day designs cost about the same for the same period;
+daily 10-day forecasts cost about 10x more because each day is simulated ten times. On 10 rented cards any weekly design
+finishes in about 3-5 weeks.
+
+5.5 km: the whole-region grid is 668x842 with a 12 s step; without nudging it fits 30 GiB only with 45 levels (25.9 GiB;
+49 levels need 27.9 GiB). It cannot nest from a 12 km parent (the ratio must be an integer); use an 11 km parent or 6 km.
+6 km is recommended: about 27 % cheaper, with little lost for a downscaler.
+
+**Storage** (about 90 AIFS-matched fields, 6-hourly, bit-rounded, 8 years): about 0.7 TB at 6 km, 0.85 TB at 5.5 km,
+double if 3-hourly. Needs a 1-2 TB disk or a bucket.
+
+### 9.4 Why it suits daily AIFS operations
+
+* Running WRF 5.5 km on all 51 AIFS-ENS members daily would need about 2,650 GPU-h per day: impossible.
+* The trained U-Net downscales 51 members x 41 lead times (6-hourly to 240 h) x a few noise samples in minutes on one GPU.
+* So the cost is paid once (about 14-19k GPU-h, $3-16k rented), after which each day's ensemble is downscaled almost for free, with spread.
+
+### 9.5 Risks
+
+1. **WRF is not CERRA.** No observations are assimilated, so WRF's biases become the target. Score the pilot against CHIRPS/IMERG
+   and TAHMO/GSOD first; where WRF is biased, correct the targets (rain possibly against IMERG).
+2. **Rain at 6 km** is in the convective grey zone and was not covered by the blog (2 m temperature only). Test Grell-Freitas vs KF;
+   check Lake Victoria night storms and the Ethiopian Highlands.
+3. **AIFS-ENS is smoother than ERA5 at long lead times.** Evaluate by lead time; consider training on lightly smoothed ERA5;
+   test on AIFS reforecasts before operations.
+4. **Eight years** span the 2019 positive IOD, the 2020-23 La Nina drought and the 2023 El Nino floods: worth the cost over 3 years.
+5. **Variables**: about 87 AIFS fields come from `ml-export`; 10 hPa and waves are passed through from AIFS (`AIFS-WRF-VARIABLES.md`).
+
+### 9.6 Order of work
+
+1. Pilot (section 6, April 2023) on this card, plus the 12 km -> 6 km test run (`../test-12km-6km/`).
+2. 2023-2025 at 7 km locally, or 6 km on rented 48 GB cards (about $1.2k-4k).
+3. Train and evaluate the U-Net on that.
+4. Extend to 2019-2022 and 2026 only if the extra years improve the evaluation.
