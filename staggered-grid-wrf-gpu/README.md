@@ -16,6 +16,7 @@ plus IFS-driven forecast setups from 12 km down to sub-km over Greater Nairobi.
 | `COMPUTE-EXPLAINED.md` | What WRF solves in each cell, why cost scales as dx^-3, Fortran MPI patches/halos vs GPU-resident kernels, worked 6 km example |
 | `era5-6km/PLAN-ERA5-6KM.md` | ERA5-driven 6 km training set: re-initialised vs spectrally nudged designs, memory, GPU time, storage, pilot; section 9: weekly Monday starts 2019-2026 as a CERRA-like target for a U-Net downscaler of AIFS-ENS |
 | `era5-6km/AIFS-WRF-VARIABLES.md` | Spectral nudging in WRF, model levels vs pressure levels (10 hPa top for 50 hPa), mapping of the 119 AIFS-ENS v2 fields to WRF output |
+| `africa-12km/AFRICA-12KM-PLAN.md` | 12 km all-Africa outer grid with 6 km nests: GPU memory (48 GB / 80-96 GB cases), the 2019-2026 weekly plan on it, Colab Pro+ compute units vs rented or owned 48 GB cards, and reusing a stored 12 km run for other 6 km regions |
 | `nairobi/NAIROBI-SUBKM.md` | IFS 0.25 deg -> 12 -> 3 -> 0.75 km and IFS 0.1 deg -> 3 -> 0.75/0.6/0.5 km over Greater Nairobi; largest sub-km nest that fits |
 
 ## Configs and scripts
@@ -29,6 +30,7 @@ plus IFS-driven forecast setups from 12 km down to sub-km over Greater Nairobi.
 | `era5-6km/make_segments.py` | Writes `segments/<design>/<id>/` configs; default 2023-2025 (548 / 157 / 157), or e.g. `--from 2019-01-01 --to 2027-01-01 --monday` for 418 weekly Monday segments. Generated output is not committed; rerun to rebuild |
 | `era5-6km/run_segments.sh` | Sequential runner: `gpuwm go`, `gpuwm ml-export --append` into one Zarr, clean up |
 | `test-12km-6km/` | One-start IFS test: 12 km outer grid with a concurrent 6 km East Africa nest (25.95 GiB), smoke 6 h / 24 h / 10-day configs, `run.sh` runbook, README |
+| `africa-12km/africa12_*.toml` | 12 km all-Africa configs (alone, with the 6 km EA nest, and nudged sizing variants) |
 | `nairobi/s1_*`, `nairobi/s2_*` | Ladder 1 (IFS 0.25 deg) and ladder 2 (IFS 0.1 deg) sub-km configs |
 
 Before running any config: set the cycle date (`[experiment] start_time` and `[fetch] cycle`), download the geography
