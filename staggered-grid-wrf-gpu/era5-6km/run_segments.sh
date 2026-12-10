@@ -31,6 +31,11 @@ tail -n +2 "$here/segments/$design/index.csv" | while IFS=, read -r seg start ho
   mkdir -p "$out"; cp "$segdir/config.toml" "$segdir/namelist.wps" "$out/"
   ( cd "$out" && gpuwm go config.toml --outdir run --run-stamp off --products none --keep-checkpoints 1 ) >> "$log" 2>&1
 
+  # Input and output checks (logged; a failure is reported but does not stop the loop until the ERA5 branch is proven on the pilot)
+  python "$here/../tools/check_wrf_io.py" inputs "$out" >> "$log" 2>&1 || echo "WARN $seg: input check failed (see $log)" | tee -a "$log"
+  python "$here/../tools/check_wrf_io.py" outputs "$out/run" --config "$out/config.toml" --every 6 >> "$log" 2>&1 \
+    || echo "WARN $seg: output check failed (see $log)" | tee -a "$log"
+
   # AIFS-matched training data: pressure levels 1000-50 hPa, ERA5 short names, earth-relative winds,
   # ERA5-style below-ground fill, appended into ONE Zarr dataset across all segments (kept window only).
   # Check on the pilot: --append across separate run folders, and the --start/--end time format.

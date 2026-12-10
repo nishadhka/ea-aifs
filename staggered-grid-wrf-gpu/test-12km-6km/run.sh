@@ -47,6 +47,10 @@ gpuwm go ea12-6_24h.toml --outdir run-24h --run-stamp off --products none --keep
 ## at 3-hourly history (WORK on /var/tmp has 407 GiB free).
 gpuwm go ea12-6_10d.toml --outdir run-10d --run-stamp off --products none --keep-checkpoints 1
 
+## Check inputs and outputs after any run (exit 1 on a problem): see ../INPUT-OUTPUT-VARIABLES.md
+python "$here/../tools/check_wrf_io.py" inputs  run-24h/downloads
+python "$here/../tools/check_wrf_io.py" outputs run-24h --config ea12-6_24h.toml --every 3
+
 ## Step 6: export AIFS-matched pressure-level fields from the 6 km nest (the same call run_segments.sh uses)
 gpuwm ml-export run-24h --out "$WORK/ea12-6-24h-ml" --names era5 --grid native \
       --levels 1000,925,850,700,600,500,400,300,250,200,150,100,50 \
