@@ -43,7 +43,7 @@ gpuwm go ea12-6_smoke6h.toml --outdir run-smoke6h --run-stamp off --products non
 ## Step 4: 24 h (measured: 98 min; history 18 GiB, run folder 26 GiB, prepared inputs 14 GiB)
 gpuwm go ea12-6_24h.toml --outdir run-24h --run-stamp off --products none --keep-checkpoints 1
 
-## Step 5 (optional): the full 10-day forecast, about 16 h at the measured speed, about 77 GiB of output
+## Step 5 (optional): the full 10-day forecast (measured: 15.4 h; 104 GiB including prepared inputs)
 ## at 3-hourly history (WORK on /var/tmp has 407 GiB free).
 gpuwm go ea12-6_10d.toml --outdir run-10d --run-stamp off --products none --keep-checkpoints 1
 

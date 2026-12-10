@@ -1,7 +1,7 @@
 # Test run: one IFS start, 12 km outer grid -> 6 km East Africa nest, on this machine (RTX 5000 Ada, 30 GiB)
 
-Written 2026-12-09. Configs made by `gpuwm domain` (gpuwm 3.0.5). **Run on this machine on 2026-12-09** (smoke 6 h and 24 h
-from the IFS 2026-12-08 00Z cycle): see "Measured results" below. The 10-day config has not been run.
+Written 2026-12-09. Configs made by `gpuwm domain` (gpuwm 3.0.5). **Run on this machine on 2026-12-09/10** (smoke 6 h, 24 h and
+10 days from the IFS 2026-12-08 00Z cycle): see "Measured results" below.
 
 ## Setup
 
@@ -65,7 +65,17 @@ Ethiopian Highlands, Lake Victoria and the coast; no instability on the Rift esc
 both grids (1.6e11 cell-steps per simulated day), where the estimates assumed 100-145 ns. One 24 h December case only:
 confirm on the 10-day run and in a convective season (MAM long rains) before re-basing budgets on it.
 
-Projected from this measurement: the 10-day forecast about 16 h; 6 km East Africa alone about 1.1 h per simulated day.
+**10-day run (2026-12-10): confirmed.** 240 h forecast in 15.3 h (forecast 04:05-19:22 UTC; 15.4 h with fetch and preparation),
+**1.53 GPU-h per simulated day**, steady over the whole run. `tools/check_wrf_io.py` PASS on both grids (81 three-hourly files each,
+no gaps, no NaN/Inf, all values in range). Disk: run folder 65 GiB (history plus one checkpoint), prepared inputs 18 GiB, downloads 1.4 GiB, 104 GiB in total.
+
+10-day rain on the 6 km grid: domain mean 41 mm, 49 % of cells above 1 mm. Nairobi 52 mm, Kampala 15 mm, Kigali 46 mm,
+Dar es Salaam 230 mm, Addis Ababa and Khartoum dry (December dry season). **The maximum is suspicious:** about 1,100 mm over northern
+Mozambique near Lake Malawi (15S 37E; 1,191 mm on the 12 km grid), with 1,770 land cells above 500 mm. Kain-Fritsch made 75 % of the 6 km
+rain (85 % on 12 km). This looks like the known KF over-production in the convective grey zone. Compare with IMERG/CHIRPS for 8-18 Dec 2026,
+and test Grell-Freitas or no cumulus on the 6 km grid, before using this physics for the training set.
+
+Projected from these measurements: 6 km East Africa alone about 1.1 h per simulated day.
 
 Sanity checks on the 24 h output (6 km grid): 24 h rain max 165 mm, 21 % of cells above 1 mm; vertical wind up to 12.6 m/s
 (5.5 m/s on 12 km, so the nest resolves convective updrafts); T2 at 00Z: Nairobi 18.4 C, Addis Ababa 15.4 C, Kampala 20.8 C,
