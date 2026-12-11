@@ -1,0 +1,4 @@
+# Only the files listed below are tracked in this folder; everything else stays local.
+*
+!.gitignore
+!deeplst-combined-scientific-plan.md
