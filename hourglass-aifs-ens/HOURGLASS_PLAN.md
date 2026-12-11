@@ -11,7 +11,8 @@ nothing there. The value is in **operational East Africa products** that need su
 information: daily maximum and minimum temperature, hourly rain intensity, the diurnal cycle of
 convection (Lake Victoria night-time storms, coastal sea-breeze rain), and wind peaks.
 
-Written 2026-12-10. Status: **plan, nothing run yet.**
+Written 2026-12-10. Status (2026-12-11): **Phases 0 and 1 done; 51-member test to 72 h done on the
+10 Dec forecast** (section 8, `RUNBOOK_20261210.md`). Phase 2 (verification) is next.
 
 ---
 
@@ -246,7 +247,7 @@ experimental.
 
 ---
 
-## 5. Cost and time estimates (to be replaced by the Phase 1 measurements)
+## 5. Cost and time estimates (pre-test; the measured numbers are in section 8)
 
 The HourGlass network is the same size as the forecaster (1,024 channels, 16 graph-transformer
 layers, N320) and does one forward pass per 6-hour window. So **one window should cost about
@@ -292,18 +293,72 @@ Open questions for Phase 0:
 
 ---
 
-## 7. Proposed folder layout
+## 7. Folder layout
 
 ```
 hourglass-aifs-ens/
   HOURGLASS_PLAN.md          this document
   env/                       pinned venv / container recipe for feature/ens_interp
-  hg_inspect.py              Phase 0: checkpoint metadata, variable map
-  hg_driver.py               Phase 1+: [t0, t6] -> hourly t1..t6 for one member, N320 in, EA crop out
-  hg_products.py             daily Tmax/Tmin, rain-intensity probabilities, wind max
-  verify/                    Phase 2: ERA5/IMERG/station verification scripts
-  RUNBOOK_<date>.md          one per trial cycle
+  env/setup_hg_env.sh        HourGlass venv (anemoi-core feature/ens_interp @eb723fa) + checkpoint @5dac352   [done]
+  hg_inspect.py              Phase 0: checkpoint metadata, variable map                                       [done]
+  aifs_full_states.py        AIFS-ENS v2 rollout keeping the full N320 state (float32) per step               [done]
+  hg_driver.py               [t, t+6] -> hourly t+1..t+6 for one member, East Africa crop, anchor check        [done]
+  hg_check.py                diurnal cycle, boundary jumps, rain sums vs AIFS                                  [done]
+  hg_test_members.sh         per-member rollout + HourGlass + upload to source.coop                            [done]
+  hg_products.py             daily Tmax/Tmin, rain-intensity probabilities, wind max                           [to do]
+  verify/                    Phase 2: ERA5/IMERG/station verification scripts                                  [to do]
+  RUNBOOK_<date>.md          one per trial cycle (RUNBOOK_20261210.md)
 ```
+
+## 8. Test outcome — 10 Dec 2026, 51 members, 6–72 h
+
+Details in `RUNBOOK_20261210.md`. The 51 real-time IFS-open-data starting states of 10 Dec 00 UTC
+(built by the bc-fp16 Phase A routine) → AIFS-ENS v2 to 72 h on a Colab L4 with the full N320 state
+kept → HourGlass on windows 6–12 … 66–72 h → hourly East Africa netCDF per member on source.coop
+(`forecasts/fp16FahamuAIFSv2/hourglass-test/1210/`).
+
+### 8.1 What the test settled
+
+| Plan item | Outcome |
+|---|---|
+| Inputs (section 2.2) | **confirmed**: 98 checkpoint variables, all 84 forecaster inputs in the AIFS-ENS v2 output |
+| Software pin (2.3-2) | works: separate Python 3.12 venv, anemoi-models 0.9.5.post27 / anemoi-training 0.6.5.post27 from `feature/ens_interp` @ `eb723fa`; two venvs, two processes |
+| Inference recipe (2.3-3) | **no anemoi-inference runner needed**: checkpoint `pre_processors` → `model(x[..., data.input.full])` → `post_processors`, one forward pass per window |
+| Open questions (section 6) | graph **embedded** in the checkpoint; clouds are **inputs**; **no `cp`** output; t0 lacks only the 4 cloud fields (`w` and `q_50` are in the pkl), so window 0–6 h needs only clouds from IFS open data |
+| Anchor (1.2) | hour 6 = AIFS state to rounding in all 51 × 11 windows (2t 1.5×10⁻⁵ K, msl 0.008 Pa, 10u 6×10⁻⁶ m/s) |
+| Gap 1, full N320 state | transient float32 states per member (~190 MB per step); **float16 overflows** for msl and z — do not use |
+
+### 8.2 Measured cost (replaces section 5)
+
+| | Estimate (section 5) | Measured |
+|---|---|---|
+| AIFS-ENS v2 rollout, 72 h, full state saved (L4 fp16) | — | 71 s per member |
+| HourGlass per 6-h window (L4) | ~3.6 s | **16.5 s** (bf16, `ANEMOI_INFERENCE_NUM_CHUNKS=32`; OOM at the default 1 chunk on 22 GB) |
+| Peak GPU memory (HourGlass) | — | 14.6 GB |
+| 51 members, 6–72 h | — | ~4.5 h on one L4; whole test **16 CU** incl. setup and a 30-min idle |
+| 51 members, 6–360 h (15 days) | 4–5 GPU-h, 11–14 CU | **~14–16 h on one L4, ~40 CU** — or wall time only on the RTX 5000 Ada box (30 GB, fewer chunks, faster) |
+| Kept output | 5–15 GB per cycle | 19 MB per member per 66 h, East Africa, 10 fields → ~4.5 GB per cycle for 15 days |
+
+### 8.3 First look at the physics (member 1)
+
+- 2t over East African land: smooth diurnal cycle, min 19.7 °C at 03 UTC (06 local), max 30.2 °C at
+  12 UTC (15 local) — peaks fall between the 6-hourly steps, which is the point of the exercise.
+- No artefacts at the joins: mean hour-to-hour |Δ2t| 0.89 K across 6-h boundaries vs 0.95 K inside.
+- Rain: HourGlass 6-h sums within ~10 % of the AIFS 6-h `tp` (0.43/0.44, 0.58/0.53, 0.80/0.71 mm, EA mean);
+  hourly peaks 13–20 mm/h.
+- `tcc` within [0, 1]; `ssrd` peak ~1,250 W m⁻² — slightly high, to check in Phase 2.
+
+### 8.4 Decision and next steps
+
+The published Bris-HourGlass N320 checkpoint **runs on AIFS-ENS v2 output without retraining** and
+gives coherent hourly fields. Not yet known: whether it beats spline interpolation against observations
+in East Africa. Next:
+
+1. **Phase 2 verification** (section 4) — ERA5 hourly, IMERG, stations; 10 members × 4–6 dates;
+   spline baseline; daily Tmax/Tmin CRPS, diurnal rain phase, `ssrd` level.
+2. `hg_products.py` — daily Tmax/Tmin quantiles and P(rain > 10/20 mm/h) from the 51 test files.
+3. Time HourGlass on the RTX 5000 Ada (fewer chunks) before choosing where the 15-day window runs;
+   on Colab L4 it would add ~40 CU per weekly cycle.
 
 ## References
 
