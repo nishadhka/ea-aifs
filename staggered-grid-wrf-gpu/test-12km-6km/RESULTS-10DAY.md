@@ -66,3 +66,39 @@ Config: `../test-africa12-ea4km/africa12_ea4_10d.toml` (tiles on). To run it on 
 * move the nest's north edge to about 20N (drops northern Sudan and the Red Sea coast);
 * use 45 levels instead of 49;
 * or run it on an 80-96 GB card (rented or Colab G4 / A100 80 GB), where it runs resident and is fastest.
+
+## 4. Nest ratio (2 vs 3) and the convective grey zone: is 6 km scientifically valid?
+
+The extents of this 10-day run were **not** all Africa:
+
+| Grid | Points | Extent |
+|---|---|---|
+| d01, 12 km | 402 x 482 | 20.6S-29.6N, 14.8-58.2E |
+| d02, 6 km | 612 x 772 | 15.7S-25.1N, 19.9-53.1E |
+
+The same run with a 4 km nest (ratio 3, both extents unchanged):
+* the nest grows to 918 x 1,158 points, with a 10 s time step and no cumulus scheme;
+* it needs 49.6 GiB if kept on the card, so an 80 GB card; tile streaming on this card is estimated at 28.2 GiB, which is unlikely to pass `--alloc`;
+* a 10-day run takes about 46 h at this card's speed, or about 18-20 h on an RTX PRO 6000 or A100 80 GB (estimate).
+
+**The ratio of 2 is valid here.**
+* WRF accepts any whole-number parent-to-nest ratio.
+* The advice to use odd ratios (3 or 5) applies to **two-way** nesting, where the nest's solution is averaged back onto the parent. With an odd ratio, the centre nest cell sits on a parent grid point, so that averaging is clean; with an even ratio it does not.
+* This run is **one-way** (`feedback = 0`). The 6 km grid only takes boundaries from the 12 km grid and returns nothing, so the odd-ratio advice does not apply. One-way nests at ratio 2 are common practice.
+
+**The real scientific issue with 6 km is the convective grey zone (about 4-10 km).**
+* At these spacings, convection is neither resolved nor small enough for a cumulus scheme's assumptions to hold.
+* The run shows the symptoms:
+  * Kain-Fritsch made 75 % of the 6 km rain;
+  * northern Mozambique and Malawi reached a 1,099 mm peak in 10 days, likely over-production;
+  * the nocturnal Lake Victoria storms were weak.
+* 4 km is usually run **convection-permitting**, with no cumulus scheme; 3 km is the more common choice. This is a real gain for rainfall, the hardest field for the downscaler.
+* Ratio 3 (12 -> 4 km) also leaves two-way feedback open as an option.
+
+**Recommendation: target 4 km, with 6 km as the fallback that fits this card.**
+* Compare against IMERG for this same cycle:
+  * (a) 4 km, on a rented or Colab 80 GB card;
+  * (b) 6 km on this card with Grell-Freitas;
+  * (c) 6 km on this card with no cumulus.
+* If 4 km clearly fixes the Mozambique excess and the Lake Victoria storms, budget the training set at 4 km. That is about 3x the 6 km compute: about 40k GPU-h at this card's speed for the 8-year weekly plan, or about $5-15k on rented 80 GB cards (estimate).
+* If 6 km with a better or no cumulus scheme comes close, 6 km stays a defensible, cheaper choice.
