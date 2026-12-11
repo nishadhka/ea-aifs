@@ -116,6 +116,84 @@ Speeds: 8.0 h per simulated day on this card (measured streamed, plus 0-15 % for
    * spin-up artefacts at the 2-day restarts.
 4. If the weekly nest stays close (for example, 500 hPa correlation with ERA5 still above 0.9 on day 7), run **weekly for all 8 MAM seasons**. Otherwise use the 2-day design, or weekly with d02 also nudged on a rented 80-96 GB card.
 
+## 3c. Running on many cards in parallel
+
+**Every WRF run in both designs is independent.**
+* Each weekly run, and each 2-day window, starts from ERA5 on its own.
+* Nothing passes from one run to the next.
+* So runs spread across any number of GPUs, in one machine or many, with no communication between them.
+
+**Wall time falls in proportion to the number of cards; GPU-hours and cost do not change.** Parallelism shortens the calendar, not the bill.
+* **The floor is the length of one run:** you cannot finish sooner than the slowest single run.
+* If weekly runs ever carry soil state from week to week (chaining), each season becomes sequential. Parallelism is then limited to 8 cards, one per year.
+
+### Wall time, MAM 2024 pilot (37 days on this card)
+
+| Cards | Weekly, nudged (13 runs, 105 simulated days) | Every 2 days (46 runs, 115 simulated days) |
+|---|---|---|
+| 1 x this card (30-32 GB, 4 km streamed, 8 h per simulated day) | about 36 days | about 37 days |
+| 2 | 18 days | 19 days |
+| 4 | 9.5 days | 9.5 days |
+| 8 | 5.3 days | 4.8 days |
+| 13 / 46 (one card per run) | **2.7 days** (one 8-day run = 64 h) | **20 h** (one 2.5-day run) |
+| 1 x 80-96 GB card (resident, about 1.9-2.2 h per simulated day) | about 9 days | about 9.5 days |
+| 13 / 46 x 80-96 GB | **about 17 h** | **about 5 h** |
+
+### Wall time, MAM 2019-2026 (104 weekly or 368 two-day runs, about 1,750 GPU-h on 80-96 GB cards)
+
+| Cards (80-96 GB, resident) | Weekly | Every 2 days |
+|---|---|---|
+| 1 | about 73 days | about 73 days |
+| 4 | 18 days | 18 days |
+| 10 | **7.5 days** | **7.5 days** |
+| 26 | 3 days | 2.9 days |
+| one per run (104 / 368) | about 17 h | about 5 h |
+| Cost in every row | $1.0-3.9k | $1.0-3.9k |
+
+With this card's type (streamed), the same work is about 7,400 GPU-h: 10 such cards take about 31 days.
+
+**Which cards to rent for 4 km.**
+* Big cards are cheaper per simulated day than more 32 GB cards:
+
+  | Card | Rental | Speed | Cost per simulated day |
+  |---|---|---|---|
+  | RTX 5000 Ada class, streaming | about $0.5-0.8/h | 8 h per simulated day | about $4-6.40 |
+  | RTX PRO 6000 or A100 80 GB, resident | about $0.6-2.1/h | about 1.9 h per simulated day | about $1.10-4 |
+
+* So for parallel 4 km production, rent 80-96 GB cards and keep this card for smoke tests and the pilot.
+
+**One run across several GPUs (gpuwm `[devices]`, slabs inside one machine).**
+* This shortens a single run, but it is less efficient than one run per card, because of halo exchange between cards.
+* Spectral nudging cannot use multi-GPU, so it is no use for the weekly design.
+* For the 2-day design it could hold the 4 km tree resident on 2 x 48 GB cards instead of streaming. Whether `[devices]` splits a nested tree has not been checked.
+* Use it only if more cards than runs are available, which does not happen here.
+
+### What has to be organised for parallel runs
+
+1. **A run list.** Extend `era5-6km/make_segments.py` with a MAM 4 km mode that writes one config per run (weekly or 2-day).
+2. **A queue with done markers.** Each worker takes the next run without a `done` file, then:
+   * runs `gpuwm go`;
+   * checks it with `tools/check_wrf_io.py`;
+   * extracts the training targets (section 4) and uploads them;
+   * deletes the raw `wrfout`.
+
+   On a cluster this is a SLURM job array; on rented machines, a small loop script per card. A failed run simply returns to the queue, and checkpoints let a stopped run resume.
+3. **Stage ERA5 first.** The ARCO store has global chunks of about 0.5 GB per time step. So 8 MAM seasons is about 1.7-1.8 TB of reads (6-hourly). This machine reads ARCO at about 8.8 MB/s: about 2.5 days for all of it, and too slow for 10 workers pulling at once. Either:
+   * download and crop once (in parallel, ahead of the WRF runs) to a shared disk or bucket; or
+   * rent the GPUs in Google Cloud us-central1, next to the bucket.
+4. **Storage per worker:** about 120 GB for one weekly 4 km run's raw output, before it is cut down to the targets. The central store needs only about 150-250 GB of targets for 8 seasons.
+5. **Colab Pro+ is a poor fit.**
+   * 24 h session limit: a weekly run takes about 17 h on an A100 80 GB, so it fits one session; a 2-day run takes about 5 h.
+   * Few concurrent sessions are allowed.
+   * 600 CU a month buys only about 70-90 A100 80 GB hours. The full set would need about 12-16k CU (about $1.2-1.6k in top-ups), at Colab's pace.
+   * Rented marketplace or cloud cards with a queue are simpler.
+
+### Training the downscaler itself (after WRF)
+
+* **U-Net:** about 5-20 GPU-h on one card. Multi-GPU data parallelism (PyTorch DDP) is possible but not needed.
+* **Anemoi graph version:** this one does need several GPUs (about 100-500 GPU-h on 4-8 A100s or H100s), using anemoi-training's built-in multi-GPU support.
+* **WRF production is about 99 % of the compute,** so that is where parallel cards pay off.
+
 ## 4. Training data
 
 | | Content |
