@@ -149,10 +149,14 @@ def cmd_apply(date, setting_all=None, hindcast_md=None):
     """hindcast_md: correct with another date's hindcast (e.g. the 12 Nov hindcast for the
     19 Nov forecast when the 19 Nov one is not ready; the bias at a lead changes slowly)."""
     md = hindcast_md or date[4:8]
-    cfg = json.load(open(f"{S}/hc_choice_{md}.json"))
-    if setting_all:
-        cfg["choice"] = {v: setting_all for v in B.VARS}
-    yrs, fc, ob = collect(md, min(cfg["years"]), max(cfg["years"]))
+    if setting_all == "raw":                 # raw entry (fp16FahamuAIFSv2): no hindcast needed
+        cfg = dict(choice={v: "raw" for v in B.VARS}, years=[])
+        yrs, fc, ob = ["none"], {}, {}
+    else:
+        cfg = json.load(open(f"{S}/hc_choice_{md}.json"))
+        if setting_all:
+            cfg["choice"] = {v: setting_all for v in B.VARS}
+        yrs, fc, ob = collect(md, min(cfg["years"]), max(cfg["years"]))
     tgt = B.load_weekly(date)
     wds = B.verification_dates(date)
     out, tables, meta = {}, {}, {}
