@@ -25,6 +25,10 @@ def main():
     md_ = mjs[0].copy()
     for v in [v for v in md_.data_vars if "member" in md_[v].dims]:
         md_ = md_.drop_vars(v)
+    if "member" in md_.dims:                 # the 1-member template keeps a member dim / coord
+        md_ = md_.drop_dims("member")
+    if "member" in md_.coords:
+        md_ = md_.drop_vars("member")
     md_["MJO_phase_probability"] = (("day", "MJO_phase"), pp)
     md_["vpm1"] = (("member", "day"), X[..., 0]); md_["vpm2"] = (("member", "day"), X[..., 1])
     md_["amplitude"] = (("member", "day"), amp); md_["phase"] = (("member", "day"), ph)
