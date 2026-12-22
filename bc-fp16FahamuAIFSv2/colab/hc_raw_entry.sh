@@ -28,6 +28,12 @@ export BC_CACHE=$OUTB BC_RUN=$RUN BC_ENV=/root/.aiwq.env HC_LSM_1P5=/content/aux
 mkdir -p $OUT
 say "tas/mslp/pr raw quintiles"; python3 -u hc_bc.py apply --date $RT --setting raw || { say "FAILED raw quintiles"; exit 1; }
 say "MJO raw";                   python3 -u hc_raw_mjo.py --date $RT || { say "FAILED raw MJO"; exit 1; }
+# anchor day 0 to the observed (BoM) RMM and blend 0.3 toward climatology (mjo_anchor.py docstring);
+# MJO_ANCHOR=0 skips it, MJO_RMM="r1,r2" supplies the observed RMM if the feed lacks the init date
+if [ "${MJO_ANCHOR:-1}" = 1 ]; then
+  say "MJO anchor"; python3 -u mjo_anchor.py --in $OUT/mjo_probs_${RT}_bchc.nc --date $RT ${MJO_RMM:+--rmm $MJO_RMM} \
+    || { say "FAILED MJO anchor (MJO_ANCHOR=0 to submit unanchored)"; exit 1; }
+fi
 python3 -c "
 import glob, xarray as xr
 ms = sorted(glob.glob('$OUTB/rt15/$RT/m*/ts_days.nc'))
