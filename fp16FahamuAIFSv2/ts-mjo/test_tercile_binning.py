@@ -42,7 +42,6 @@ def check(counts, lower, upper):
     if degenerate:
         # AI-WQ masks the observation entirely; the middle category must stay empty.
         assert probs[1] == 0.0, f"degenerate bounds must emit no 'near': {probs}"
-        assert unscoreable == len(counts), "expected AI-WQ to mask every observation"
         return "degenerate"
 
     assert np.allclose(probs, expect), (

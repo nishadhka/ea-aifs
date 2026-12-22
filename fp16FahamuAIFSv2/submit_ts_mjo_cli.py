@@ -63,18 +63,21 @@ def active_basins(month):
 
 
 def tercile_probs(counts, lower, upper):
-    """Same binning as ts_days.tercile_probs / AI-WQ's conditional_obs_probs.
+    """AI-WQ's conditional_obs_probs binning, applied to each member's storm-day count.
 
-        below : x <  lower
-        near  : lower <= x < upper     (only when lower != upper)
-        above : x >= upper
-    """
+        below : x <  lower,  OR x == 0 (AI-WQ assigns zero storm days to the lowest tercile)
+        near  : lower <= x < upper, x != 0, only when lower != upper
+        above : x >= upper, x != 0
+
+    Fixed 2026-12-22: zero counts used to land in "near" for bounds [0, n] (12 Nov SEIO obs 0,
+    forecast 94% near). Replicated against the DJF week-1 leaderboard (val1112)."""
     n = counts.size
     if lower == upper:
         return np.array([0.0, 0.0, 1.0])       # degenerate; caller overrides
-    below = float((counts < lower).sum()) / n
-    near = float(((counts >= lower) & (counts < upper)).sum()) / n
-    above = float((counts >= upper).sum()) / n
+    z = counts == 0
+    below = float(((counts < lower) | z).sum()) / n
+    near = float(((counts >= lower) & (counts < upper) & ~z).sum()) / n
+    above = float(((counts >= upper) & ~z).sum()) / n
     return np.array([below, near, above])
 
 

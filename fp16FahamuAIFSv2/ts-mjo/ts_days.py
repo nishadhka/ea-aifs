@@ -165,11 +165,19 @@ def tercile_probs(counts, lower, upper):
     category and reporting it, rather than implying a forecast that nothing can grade.
 
     Returns (probs[3], degenerate).
+
+    UPDATE 2026-12-22 (AI-WQ package 3.35): for terciles the scorer now assigns an observed
+    ZERO storm-day count to "below" whatever the bounds, and no longer masks lower == upper
+    (DJF wk-1 SWIO/SEIO bounds [0,0] were scored). So: zero -> below, and with [0,0]
+    below = P(0 days), above = P(>0 days). Replicated against the leaderboard (val1112).
+    `degenerate` still reports lower == upper for the caller.
     """
     x = np.asarray(counts, float)
     degenerate = not (lower != upper)
-    near = 0.0 if degenerate else np.mean((x >= lower) & (x < upper))
-    return np.array([np.mean(x < lower), near, np.mean(x >= upper)]), degenerate
+    z = x == 0
+    below = np.mean((x < lower) | z)
+    near = 0.0 if degenerate else np.mean((x >= lower) & (x < upper) & ~z)
+    return np.array([below, near, np.mean((x >= upper) & ~z)]), degenerate
 
 
 def main():
