@@ -34,6 +34,7 @@ export BC_CACHE=$OUTB BC_RUN=$RUN BC_ENV=/root/.aiwq.env HC_LSM_1P5=/content/aux
 mkdir -p $OUT
 say "tas/mslp/pr with the $HMD hindcast"; python3 -u hc_bc.py apply --date $RT --hindcast-md $HMD || { say "FAILED hc_bc apply"; exit 1; }
 say "TS/MJO with the $HMD hindcast";     python3 -u hc_bc15.py apply --date $RT --hindcast-md $HMD || say "FAILED hc_bc15 apply"
+say "MJO anchored raw";                  bash colab/hc_mjo_anchored.sh $RT $OUT || say "FAILED MJO anchor (MJO_ANCHOR=0 keeps the mapped MJO)"
 python3 -c "
 import glob, xarray as xr
 ms = sorted(glob.glob('$OUTB/rt15/$RT/m*/ts_days.nc'))

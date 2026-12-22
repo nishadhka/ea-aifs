@@ -44,6 +44,7 @@ say "C2 tas/mslp/pr apply";     python3 -u hc_bc.py apply --date $RT || say "FAI
 say "C1 TS/MJO/indices evaluate"; python3 -u hc_bc15.py evaluate $MD $Y0 $Y1 || say "FAILED hc_bc15 evaluate"
 say "C2 TS/MJO/indices apply";  python3 -u hc_bc15.py apply --date $RT || say "FAILED hc_bc15 apply"
 OUT=$BC_RUN/${RT}_0000/aiwq_bc_hc
+say "C3 MJO anchored raw";      bash colab/hc_mjo_anchored.sh $RT $OUT || say "FAILED MJO anchor (MJO_ANCHOR=0 keeps the mapped MJO)"
 python3 -c "
 import glob, xarray as xr
 ms = sorted(glob.glob('$OUTB/rt15/$RT/m*/ts_days.nc'))
