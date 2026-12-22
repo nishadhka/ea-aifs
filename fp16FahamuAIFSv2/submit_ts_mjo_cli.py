@@ -130,14 +130,23 @@ def build_ts(ts_nc, tercile_dir, period, fill_rule="month"):
     return out, valid, act, lines
 
 
-def build_mjo(mjo_nc):
-    """-> (9,4) at init +7/14/21/28 days."""
+# Observed climatological frequencies of the 9 MJO categories (inactive, phases 1-8):
+# P(inactive) ~0.37 (ts-mjo/MJO_METHOD.md section 5), the rest shared evenly over the phases.
+MJO_CLIM = np.array([0.37] + [0.63 / 8] * 8)
+
+
+def build_mjo(mjo_nc, clim_weight=0.0):
+    """-> (9,4) at init +7/14/21/28 days. clim_weight w blends toward the observed category
+    climatology: P = (1-w) P_model + w P_clim. The AIFS VPM MJO is over-confident (amplitude ~2x,
+    P(inactive) ~0) and scored RPSS -0.52 in DJF week 1; a blend bounds that loss."""
     ds = xr.open_dataset(mjo_nc)
     P = ds["MJO_phase_probability"].values              # (day, 9)
     days = [str(d) for d in ds["day"].values]
     if max(MJO_LAGS) >= P.shape[0]:
         raise SystemExit(f"product has {P.shape[0]} days, needs > {max(MJO_LAGS)}")
     arr = P[list(MJO_LAGS), :].T
+    if clim_weight:
+        arr = (1 - clim_weight) * arr + clim_weight * MJO_CLIM[:, None]
     if not np.allclose(arr.sum(axis=0), 1.0, atol=1e-6):
         raise SystemExit(f"columns do not sum to 1: {arr.sum(axis=0)}")
     return arr, [days[i][:10] for i in MJO_LAGS]
@@ -150,9 +159,14 @@ def main():
     ap.add_argument("--ts-nc")
     ap.add_argument("--tercile-dir")
     ap.add_argument("--mjo-nc")
+    ap.add_argument("--mjo-clim-weight", type=float, default=0.0,
+                    help="blend MJO probabilities toward the observed category climatology (0-1)")
     ap.add_argument("--variables", nargs="+", default=["TS", "MJO"],
                     choices=["TS", "MJO"])
-    ap.add_argument("--fill-rule", choices=("month", "bounds"), default="month",
+    # default "bounds" since 2026-12-22: the "month" rule (valid-week START month) left SWIO/SEIO
+    # at a uniform 1/3 for the 12 Nov init (valid 30 Nov) while AI-WQ scored them -> RPSS 0.000
+    # in DJF week 1 (median 0.55). Forecast every basin whose official bounds are not degenerate.
+    ap.add_argument("--fill-rule", choices=("month", "bounds"), default="bounds",
                     help="which basin-weeks get uniform 1/3: month = AI-WQ's "
                          "activation table (default, historical behaviour); "
                          "bounds = only degenerate terciles, which is what the "
@@ -194,7 +208,7 @@ def main():
     if "MJO" in args.variables:
         if not args.mjo_nc:
             raise SystemExit("MJO needs --mjo-nc")
-        arr, vd = build_mjo(args.mjo_nc)
+        arr, vd = build_mjo(args.mjo_nc, args.mjo_clim_weight)
         print(f"\nMJO  valid {', '.join(vd)}  (init +7/14/21/28)")
         print(f"    modal category per lag: {[int(np.argmax(arr[:,j])) for j in range(4)]}")
         print(f"    P(inactive):            {np.round(arr[0],3)}")
