@@ -144,40 +144,39 @@ def load_aiwq_terciles(directory, weeks, basins):
     return bounds, used
 
 
-def tercile_probs(counts, lower, upper):
-    """Ensemble tercile probabilities, binned exactly as AI-WQ bins the observation.
+DJF26_FIRST, DJF26_LAST = "20261112", "20270204"
 
-    The convention is not ours to choose: `AI_WQ_package.forecast_evaluation.
-    conditional_obs_probs` decides which category the *observation* falls in, and a
-    forecast binned any other way is being scored against a different partition.
-    Reading that function, for bounds (lower, upper):
 
-        below :  x <  lower
-        near  :  lower <= x <  upper     -- and only if lower != upper
-        above :  x >= upper
+def ts_scheme(init):
+    """AI-WQ TS tercile scheme for a cycle init YYYYMMDD (forum post 'Update to tropical storm
+    day verification - AI-WQ package v3.37'): DJF26 transitional for inits 20261112-20270204,
+    MAM27 revised from 20270211."""
+    return "DJF26" if DJF26_FIRST <= str(init)[:8] <= DJF26_LAST else "MAM27"
 
-    Both edges differ from the obvious `<=` / `>` reading, and with integer storm-day
-    counts against integer-valued terciles ties at a bound are common, so the difference
-    is not academic: it moved 0.14 of probability mass in NWP on cycle 20260820.
 
-    When `lower == upper` AI-WQ's `all_equal` mask sets the observation to NaN, i.e. the
-    basin-week cannot be scored at all. We mirror that by emitting an empty middle
-    category and reporting it, rather than implying a forecast that nothing can grade.
+def tercile_category(x, lower, upper, scheme="DJF26"):
+    """Category (0 below, 1 near, 2 above) AI-WQ 3.37 conditional_obs_probs gives count(s) x.
 
-    Returns (probs[3], degenerate).
-
-    UPDATE 2026-12-22 (AI-WQ package 3.35): for terciles the scorer now assigns an observed
-    ZERO storm-day count to "below" whatever the bounds, and no longer masks lower == upper
-    (DJF wk-1 SWIO/SEIO bounds [0,0] were scored). So: zero -> below, and with [0,0]
-    below = P(0 days), above = P(>0 days). Replicated against the leaderboard (val1112).
-    `degenerate` still reports lower == upper for the caller.
+        base   : below x < lower ; near lower <= x < upper (lower != upper) ; above x >= upper
+        both   : lower == upper and x == lower                     -> near
+        MAM27  : x == 0 and lower == 0 -> near if upper <= 1, else below
     """
-    x = np.asarray(counts, float)
-    degenerate = not (lower != upper)
-    z = x == 0
-    below = np.mean((x < lower) | z)
-    near = 0.0 if degenerate else np.mean((x >= lower) & (x < upper) & ~z)
-    return np.array([below, near, np.mean((x >= upper) & ~z)]), degenerate
+    x = np.asarray(x, float)
+    cat = np.where(x < lower, 0, np.where(x >= upper, 2, 1))
+    if scheme == "MAM27":
+        cat = np.where((x == 0) & (lower == 0), 1 if upper <= 1 else 0, cat)
+    cat = np.where((lower == upper) & (x == lower), 1, cat)
+    return cat
+
+
+def tercile_probs(counts, lower, upper, scheme="DJF26"):
+    """Ensemble tercile probabilities: each member's count binned exactly as AI-WQ bins the
+    observation (tercile_category; conformance test test_tercile_binning.py against the
+    installed AI_WQ_package). History: 3.34 masked lower == upper; 3.35 sent every zero to
+    "below" (briefly mirrored here in e658754 -- wrong for DJF26); 3.37 = this function.
+    Returns (probs[3], degenerate) -- degenerate = lower == upper, scored since 3.37."""
+    cat = tercile_category(counts, lower, upper, scheme)
+    return np.bincount(cat.ravel().astype(int), minlength=3)[:3] / cat.size, bool(lower == upper)
 
 
 def main():

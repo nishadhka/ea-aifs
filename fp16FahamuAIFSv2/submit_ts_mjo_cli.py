@@ -62,31 +62,37 @@ def active_basins(month):
             or (month in (12, 1, 2) and j >= 2)]
 
 
-def tercile_probs(counts, lower, upper):
-    """AI-WQ's conditional_obs_probs binning, applied to each member's storm-day count.
-
-        below : x <  lower,  OR x == 0 (AI-WQ assigns zero storm days to the lowest tercile)
-        near  : lower <= x < upper, x != 0, only when lower != upper
-        above : x >= upper, x != 0
-
-    Fixed 2026-12-22: zero counts used to land in "near" for bounds [0, n] (12 Nov SEIO obs 0,
-    forecast 94% near). Replicated against the DJF week-1 leaderboard (val1112)."""
-    n = counts.size
-    if lower == upper:
-        return np.array([0.0, 0.0, 1.0])       # degenerate; caller overrides
-    z = counts == 0
-    below = float(((counts < lower) | z).sum()) / n
-    near = float(((counts >= lower) & (counts < upper) & ~z).sum()) / n
-    above = float(((counts >= upper) & ~z).sum()) / n
-    return np.array([below, near, above])
+def ts_scheme(init):
+    """AI-WQ 3.37 TS scheme: DJF26 transitional for inits 20261112-20270204, MAM27 after.
+    Same as ts-mjo/ts_days.ts_scheme."""
+    return "DJF26" if "20261112" <= str(init)[:8] <= "20270204" else "MAM27"
 
 
-def build_ts(ts_nc, tercile_dir, period, fill_rule="month"):
+def tercile_probs(counts, lower, upper, scheme="DJF26"):
+    """Each member's storm-day count binned exactly as AI-WQ 3.37 conditional_obs_probs bins
+    the observation (copy of ts-mjo/ts_days.tercile_category; conformance-tested by
+    ts-mjo/test_tercile_binning.py against the installed package):
+
+        base  : below x < lower ; near lower <= x < upper ; above x >= upper
+        both  : lower == upper and x == lower -> near   (equal bounds are scored since 3.37)
+        MAM27 : x == 0 and lower == 0 -> near if upper <= 1 else below
+    """
+    x = np.asarray(counts, float)
+    cat = np.where(x < lower, 0, np.where(x >= upper, 2, 1))
+    if scheme == "MAM27":
+        cat = np.where((x == 0) & (lower == 0), 1 if upper <= 1 else 0, cat)
+    cat = np.where((lower == upper) & (x == lower), 1, cat)
+    return np.bincount(cat.ravel().astype(int), minlength=3)[:3] / cat.size
+
+
+def build_ts(ts_nc, tercile_dir, period, fill_rule="all", scheme="DJF26"):
     """-> (3,4) for one forecast period, plus a text summary.
 
     ``fill_rule`` decides which basin-weeks get a real forecast and which get
     uniform 1/3:
 
+    ``all``     every basin (default since 2026-12-23): AI-WQ 3.37 scores every basin-week,
+                equal bounds included, and the binning is exact, so nothing needs a fill.
     ``month``   AI-WQ's submission-check activation table (ATL/NWP in months
                 6-11, SWIO/SEIO in 12/1/2). What this script has always done.
     ``bounds``  every basin-week whose published terciles are non-degenerate
@@ -117,14 +123,16 @@ def build_ts(ts_nc, tercile_dir, period, fill_rule="month"):
     for j, b in enumerate(BASINS):
         lo, up = float(bounds[0, j]), float(bounds[1, j])
         c = counts[:, wk, j]
-        if fill_rule == "bounds":
+        if fill_rule == "all":
+            forecast_it, why = True, ""
+        elif fill_rule == "bounds":
             forecast_it = lo != up
             why = "degenerate bounds"
         else:
             forecast_it = j in act
             why = "inactive"
         if forecast_it:
-            out[:, j] = tercile_probs(c, lo, up)
+            out[:, j] = tercile_probs(c, lo, up, scheme)
             tag = "" if j in act else "  [off-table but scoreable]"
         else:
             tag = f"  [{why} -> uniform 1/3]"
@@ -166,14 +174,13 @@ def main():
                     help="blend MJO probabilities toward the observed category climatology (0-1)")
     ap.add_argument("--variables", nargs="+", default=["TS", "MJO"],
                     choices=["TS", "MJO"])
-    # default "bounds" since 2026-12-22: the "month" rule (valid-week START month) left SWIO/SEIO
-    # at a uniform 1/3 for the 12 Nov init (valid 30 Nov) while AI-WQ scored them -> RPSS 0.000
-    # in DJF week 1 (median 0.55). Forecast every basin whose official bounds are not degenerate.
-    ap.add_argument("--fill-rule", choices=("month", "bounds"), default="bounds",
-                    help="which basin-weeks get uniform 1/3: month = AI-WQ's "
-                         "activation table (default, historical behaviour); "
-                         "bounds = only degenerate terciles, which is what the "
-                         "scorer actually masks on")
+    # default "all" since 2026-12-23: AI-WQ 3.37 scores every TS basin-week, equal bounds
+    # included (12 Nov SWIO/SEIO [0,0] were scored; flat 1/3 there gave RPSS 0 vs median 0.55).
+    ap.add_argument("--fill-rule", choices=("all", "month", "bounds"), default="all",
+                    help="which basin-weeks get uniform 1/3: all = none (default); month = "
+                         "AI-WQ's activation table; bounds = lower == upper")
+    ap.add_argument("--ts-scheme", choices=("auto", "DJF26", "MAM27"), default="auto",
+                    help="AI-WQ 3.37 tercile scheme; auto picks from --date")
     ap.add_argument("--dry-run", action="store_true",
                     help="build and validate the arrays, print them, submit nothing")
     ap.add_argument("--env-file", default=".env")
@@ -201,7 +208,8 @@ def main():
         if not (args.ts_nc and args.tercile_dir):
             raise SystemExit("TS needs --ts-nc and --tercile-dir")
         for period in (1, 2):
-            arr, valid, act, lines = build_ts(args.ts_nc, args.tercile_dir, period, args.fill_rule)
+            sch = ts_scheme(args.date) if args.ts_scheme == "auto" else args.ts_scheme
+            arr, valid, act, lines = build_ts(args.ts_nc, args.tercile_dir, period, args.fill_rule, sch)
             print(f"\nTS period {period}  (days {18 if period==1 else 25}-"
                   f"{24 if period==1 else 31}, valid week {valid})")
             print("\n".join(lines))
