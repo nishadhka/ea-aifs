@@ -31,52 +31,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ts_days import tercile_probs as _tp, tercile_category  # noqa: E402
 tercile_probs = lambda c, lo, hi: _tp(c, lo, hi, SCHEME)
 
-BASINS = ["ATL", "NWP", "SWIO", "SEIO"]
-BOX = {"ATL": ((0, 40), (-100, -20)), "NWP": ((0, 40), (100, 180)),
-       "SWIO": ((-40, 0), (20, 90)), "SEIO": ((-40, 0), (90, 160))}
+from ts_clim import BASINS, BOX, DAY0, daily_counts, week_count, shift_years, clim_samples  # noqa: E402,F401
 LEADS = (18, 25)                      # week 1 / week 2 start = init + 18 / + 25 days
-DAY0 = np.datetime64("1840-01-01", "D")
 WGRID = np.round(np.arange(0, 1.01, 0.1), 2)
 
 
 # ------------------------------------------------------------------ IBTrACS -> daily counts
-def daily_counts(path):
-    """{basin: int array indexed by days since 1840} of unique (storm, day) TS pairs."""
-    ds = xr.open_dataset(path)[["time", "lat", "lon", "usa_wind"]]
-    t = ds["time"].values.astype("datetime64[D]")             # floor to day (NaT stays NaT)
-    lat = ds["lat"].values
-    lon = ((ds["lon"].values + 180) % 360) - 180
-    w = ds["usa_wind"].values
-    sid = np.broadcast_to(np.arange(t.shape[0])[:, None], t.shape)
-    ok = ~np.isnat(t) & np.isfinite(w) & (w >= 33.0454)
-    out = {}
-    for b, ((la0, la1), (lo0, lo1)) in BOX.items():
-        m = ok & (lat >= la0) & (lat <= la1) & (lon >= lo0) & (lon <= lo1)
-        days = (t[m] - DAY0).astype(int)
-        pairs = np.unique(np.stack([sid[m], days], 1), axis=0)
-        out[b] = np.bincount(pairs[:, 1], minlength=80000)
-    return out
-
-
-def week_count(D, b, start):
-    d = (np.datetime64(start, "D") - DAY0).astype(int)
-    return int(D[b][d:d + 7].sum())
-
-
-def shift_years(d, n):
-    try:
-        return d.replace(year=d.year + n)
-    except ValueError:                    # 29 Feb
-        return d.replace(year=d.year + n, day=28)
-
-
-def clim_samples(D, b, start):
-    """The 100 samples AI-WQ's compute_20yr_TStercile_climatology takes percentiles of."""
-    return np.array([week_count(D, b, shift_years(start, yd) + dt.timedelta(days=dd))
-                     for yd in range(-20, 0) for dd in (-4, -2, 0, 2, 4)], float)
-
-
-# ------------------------------------------------------------------ scoring (AI-WQ)
 SCHEME = "DJF26"          # AI-WQ 3.37 transitional scheme (inits 20261112-20270204)
 
 
