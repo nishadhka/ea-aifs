@@ -85,7 +85,18 @@ def tercile_probs(counts, lower, upper, scheme="DJF26"):
     return np.bincount(cat.ravel().astype(int), minlength=3)[:3] / cat.size
 
 
-def build_ts(ts_nc, tercile_dir, period, fill_rule="all", scheme="DJF26"):
+IBTRACS_DEFAULT = "/content/ibtracs/IBTrACS.ALL.v04r01.nc"
+
+
+def load_ibtracs(path):
+    """Daily storm counts per basin (ts-mjo/ts_clim.daily_counts) for the climatology half."""
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "ts-mjo"))
+    import ts_clim
+    return ts_clim, ts_clim.daily_counts(path)
+
+
+def build_ts(ts_nc, tercile_dir, period, fill_rule="all", scheme="DJF26", clim=None, clim_weight=0.0):
     """-> (3,4) for one forecast period, plus a text summary.
 
     ``fill_rule`` decides which basin-weeks get a real forecast and which get
@@ -93,6 +104,13 @@ def build_ts(ts_nc, tercile_dir, period, fill_rule="all", scheme="DJF26"):
 
     ``all``     every basin (default since 2026-12-23): AI-WQ 3.37 scores every basin-week,
                 equal bounds included, and the binning is exact, so nothing needs a fill.
+    ``clim`` = (ts_clim module, daily counts) and ``clim_weight`` w: P = (1-w) P_members +
+    w P_clim, where P_clim bins the 100 IBTrACS weekly counts behind the official bounds
+    (ts_clim.clim_samples) with the same rule. Why: on the 2006-2025 hindcast the members
+    under-forecast storms when few members have one (fraction 0.14 -> observed 0.28), and on
+    the first 10 scored basin-weeks of DJF 2026 raw scored +0.18, 0.5/0.5 +0.27
+    (MJO_TS_REVIEW_20261223.md section 11.2).
+
     ``month``   AI-WQ's submission-check activation table (ATL/NWP in months
                 6-11, SWIO/SEIO in 12/1/2). What this script has always done.
     ``bounds``  every basin-week whose published terciles are non-degenerate
@@ -134,6 +152,16 @@ def build_ts(ts_nc, tercile_dir, period, fill_rule="all", scheme="DJF26"):
         if forecast_it:
             out[:, j] = tercile_probs(c, lo, up, scheme)
             tag = "" if j in act else "  [off-table but scoreable]"
+            if clim is not None and clim_weight > 0:
+                tcm, D = clim
+                cs = tcm.clim_samples(D, b, dt.date.fromisoformat(valid))
+                pc = tercile_probs(cs, lo, up, scheme)
+                mine = tcm.bounds_from_samples(cs)
+                tag += (f"  [members {out[0,j]:.2f},{out[1,j]:.2f},{out[2,j]:.2f} | clim "
+                        f"{pc[0]:.2f},{pc[1]:.2f},{pc[2]:.2f} | w {clim_weight}]")
+                if abs(mine[0] - lo) > 1e-6 or abs(mine[1] - up) > 1e-6:
+                    tag += f"  !! IBTrACS bounds {mine[0]:.0f}/{mine[1]:.0f} differ from official"
+                out[:, j] = (1 - clim_weight) * out[:, j] + clim_weight * pc
         else:
             tag = f"  [{why} -> uniform 1/3]"
         lines.append(f"    {b:5s} bounds {lo:4.0f}/{up:4.0f}  mean {c.mean():5.2f} days  "
@@ -160,7 +188,12 @@ def build_mjo(mjo_nc, clim_weight=0.0):
         arr = (1 - clim_weight) * arr + clim_weight * MJO_CLIM[:, None]
     if not np.allclose(arr.sum(axis=0), 1.0, atol=1e-6):
         raise SystemExit(f"columns do not sum to 1: {arr.sum(axis=0)}")
-    return arr, [days[i][:10] for i in MJO_LAGS]
+    a = ds.attrs
+    note = (f"background removed: {a.get('background_offset', a.get('anchor_offset'))} "
+            f"(mjo_anchor.py), blend {a.get('clim_weight')}" if "anchor_offset" in a or "background_offset" in a
+            else "!! RAW index: low-frequency background NOT removed -- run mjo_anchor.py first "
+                 "(MJO_TS_REVIEW_20261223.md section 11.1)")
+    return arr, [days[i][:10] for i in MJO_LAGS], note
 
 
 def main():
@@ -181,6 +214,11 @@ def main():
                          "AI-WQ's activation table; bounds = lower == upper")
     ap.add_argument("--ts-scheme", choices=("auto", "DJF26", "MAM27"), default="auto",
                     help="AI-WQ 3.37 tercile scheme; auto picks from --date")
+    ap.add_argument("--ts-clim-weight", type=float, default=0.5,
+                    help="weight of the IBTrACS climatological tercile frequency in the TS "
+                         "forecast (default 0.5; 0 = members only)")
+    ap.add_argument("--ibtracs", default=os.environ.get("HC_IBTRACS", IBTRACS_DEFAULT),
+                    help="IBTrACS.ALL.v04r01.nc (needed when --ts-clim-weight > 0)")
     ap.add_argument("--dry-run", action="store_true",
                     help="build and validate the arrays, print them, submit nothing")
     ap.add_argument("--env-file", default=".env")
@@ -207,9 +245,16 @@ def main():
     if "TS" in args.variables:
         if not (args.ts_nc and args.tercile_dir):
             raise SystemExit("TS needs --ts-nc and --tercile-dir")
+        clim = None
+        if args.ts_clim_weight > 0:
+            if not os.path.exists(args.ibtracs):
+                raise SystemExit(f"--ts-clim-weight {args.ts_clim_weight} needs IBTrACS at {args.ibtracs} "
+                                 f"(curl -o it from NCEI, see ts-mjo/ts_clim.URL) or pass --ts-clim-weight 0")
+            clim = load_ibtracs(args.ibtracs)
         for period in (1, 2):
             sch = ts_scheme(args.date) if args.ts_scheme == "auto" else args.ts_scheme
-            arr, valid, act, lines = build_ts(args.ts_nc, args.tercile_dir, period, args.fill_rule, sch)
+            arr, valid, act, lines = build_ts(args.ts_nc, args.tercile_dir, period, args.fill_rule, sch,
+                                              clim, args.ts_clim_weight)
             print(f"\nTS period {period}  (days {18 if period==1 else 25}-"
                   f"{24 if period==1 else 31}, valid week {valid})")
             print("\n".join(lines))
@@ -219,11 +264,11 @@ def main():
     if "MJO" in args.variables:
         if not args.mjo_nc:
             raise SystemExit("MJO needs --mjo-nc")
-        arr, vd = build_mjo(args.mjo_nc, args.mjo_clim_weight)
+        arr, vd, note = build_mjo(args.mjo_nc, args.mjo_clim_weight)
         print(f"\nMJO  valid {', '.join(vd)}  (init +7/14/21/28)")
         print(f"    modal category per lag: {[int(np.argmax(arr[:,j])) for j in range(4)]}")
         print(f"    P(inactive):            {np.round(arr[0],3)}")
-        print(f"    !! miscalibrated -- see MJO_METHOD.md section 5")
+        print(f"    {note}")
         jobs.append(("MJO", "1", arr))
 
     if args.dry_run:
