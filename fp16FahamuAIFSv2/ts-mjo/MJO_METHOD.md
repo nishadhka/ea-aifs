@@ -269,6 +269,12 @@ still carry the offset.
 
 ## 6. Secondary gaps
 
+> **Correction, 2026-12-25.** The first item below is not secondary. The basis of step 8 was
+> fitted with the 120-day mean removed and the forecast is projected without it; in the 2026
+> El Niño that put an offset of about 2.5 index units on every member and scored −0.52 in DJF
+> week 1. The model-climatology explanation of §5 was not the cause. See
+> `MJO_ERROR_POSTMORTEM.md`; the interim correction is `bc-fp16FahamuAIFSv2/mjo_anchor.py`.
+
 - **The 120-day trailing mean (step 6) is not applied.** It removes interannual variability,
   chiefly ENSO, and is a *trailing* mean rather than a symmetric 20–100 day bandpass because a
   bandpass needs future data and so cannot run on a forecast. Measured worth: 7–11% of
