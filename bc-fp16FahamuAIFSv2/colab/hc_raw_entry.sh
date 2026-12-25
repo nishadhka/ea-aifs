@@ -28,11 +28,14 @@ export BC_CACHE=$OUTB BC_RUN=$RUN BC_ENV=/root/.aiwq.env HC_LSM_1P5=/content/aux
 mkdir -p $OUT
 say "tas/mslp/pr raw quintiles"; python3 -u hc_bc.py apply --date $RT --setting raw || { say "FAILED raw quintiles"; exit 1; }
 say "MJO raw";                   python3 -u hc_raw_mjo.py --date $RT || { say "FAILED raw MJO"; exit 1; }
-# anchor day 0 to the observed (BoM) RMM and blend 0.3 toward climatology (mjo_anchor.py docstring);
-# MJO_ANCHOR=0 skips it, MJO_RMM="r1,r2" supplies the observed RMM if the feed lacks the init date
+# MJO: remove the low-frequency background (this + previous two cycles' day-0 offsets vs the
+# observed BoM RMM) and blend 0.25 toward climatology (mjo_anchor.py; MJO_ERROR_POSTMORTEM.md).
+# MJO_ANCHOR=0 skips it; MJO_RMM="r1,r2" supplies the observed RMM if the feed lacks the init date.
+# hc_fetch_inputs.py also brings the official TS terciles and IBTrACS for the TS step below.
+python3 -u colab/hc_fetch_inputs.py --date $RT
 if [ "${MJO_ANCHOR:-1}" = 1 ]; then
-  say "MJO anchor"; python3 -u mjo_anchor.py --in $OUT/mjo_probs_${RT}_bchc.nc --date $RT ${MJO_RMM:+--rmm $MJO_RMM} \
-    || { say "FAILED MJO anchor (MJO_ANCHOR=0 to submit unanchored)"; exit 1; }
+  say "MJO background"; python3 -u mjo_anchor.py --in $OUT/mjo_probs_${RT}_bchc.nc --date $RT --prev-dir /content/mjo_prev ${MJO_RMM:+--rmm $MJO_RMM} \
+    || { say "FAILED MJO background (MJO_ANCHOR=0 to submit the raw index)"; exit 1; }
 fi
 python3 -c "
 import glob, xarray as xr
