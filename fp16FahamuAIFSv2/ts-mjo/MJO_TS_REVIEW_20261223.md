@@ -315,3 +315,141 @@ brief).
 The working data used by the scripts was ECBox submissions/observations/climatologies, member
 products, IBTrACS and BoM RMM. It is in the session scratchpad and can be re-fetched; the
 scripts' docstrings say how.
+
+---
+
+## 11. Evaluation (2026-12-25)
+
+This section answers sections 6 and 8. Every number here comes from the scripts in
+`review_checks/`, run on the stored member products, AI-WQ observations and IBTrACS. No model
+was rerun.
+
+### 11.1 MJO: one methodological error, now identified exactly
+
+**The error.** The deployed basis `rmm_basis.npz` was fitted to the **official RMM** on ERA5
+band anomalies **with the 120-day trailing mean removed** (file attributes: `target =
+official_RMM`, `lowfreq_removed = True`). The forecast is projected **without** that removal;
+`vpm_index.py --lowfreq` is never passed. So the regression weights are applied to input they
+were never trained on: the slow background projects straight into the PCs. This is a train/apply
+mismatch, not a model problem. `MJO_METHOD.md` §6 listed it as a "secondary gap"; it is the
+primary one.
+
+**Evidence** (`mjo_method_check.py`; 60 hindcast cases, ERA5 starts):
+
+| Check | Result | Meaning |
+|---|---|---|
+| Day-0 offset, between-year sd | 0.47 / 0.63 (PC1 / PC2) | the offset is a property of the year |
+| Day-0 offset, within-year sd (inits 2 weeks apart) | 0.23 / 0.27 | small transient part |
+| Correlation of yearly offset with OND ONI | −0.83 / +0.86 | the background is ENSO |
+| ONI in SON 2026 | **+2.73** (2015: about +2.5) | 2026 is a very strong El Niño, so the largest offset on record is expected |
+| 2026 day-0 offsets, six cycles (12 Nov – 17 Dec) | PC1 −1.6 to −2.4, PC2 +1.2 to +2.6 | stable from week to week |
+| Increments PC(L) − PC(0) against RMM(L) − RMM(0), L = 5–10 d | matrix ≈ identity (diagonal 0.86–0.99, off-diagonal ≤ 0.19), r = 0.92–0.95 | **the basis is oriented and scaled like RMM; no rotation is needed** |
+
+So checklist item 4 (basis comparable to RMM) is cleared. The "VPM convention, ~4 octants from
+RMM" attribute and `kind = regression_onto_published_VPM` are stale labels.
+
+**Is the day-0 anchor sound?** Yes as an interim fix, with two measured weaknesses:
+- The day-0 offset is background plus a transient index error. Only 0.6–0.8 of it persists
+  beyond day 3 (regression slope by lead).
+- A smoother background estimate is better. Hindcast BSS, 240 cases, blend weight 0.25–0.30:
+
+| Background estimate | BSS all | +7 d | +14 d | +21 d | +28 d |
+|---|---|---|---|---|---|
+| none (raw) | +0.157 | 0.250 | 0.130 | 0.129 | 0.118 |
+| single day-0 anchor (deployed) | +0.235 | 0.470 | 0.188 | 0.141 | 0.138 |
+| year-mean offset (stand-in for the 120-day removal) | +0.262 | 0.448 | 0.277 | 0.154 | 0.164 |
+| year-mean + own-day transient decaying exp(−L/7 d) | +0.266 | 0.472 | 0.268 | 0.156 | 0.165 |
+| same + hindcast lead drift removed | +0.281 | 0.556 | 0.282 | 0.164 | 0.118 |
+
+On the 1126 inits only (80 cases), a causal version, the mean of the last three weekly cycles'
+day-0 offsets, gives +0.276 against +0.257 for the single anchor.
+
+**Other checks:**
+- Blending toward AI-WQ's official daily climatology instead of the fixed vector: no gain
+  (−0.004). Keep the fixed vector.
+- Inflating the ensemble spread: worse. Scaling the PCs by 0.9: no gain.
+- BoM real-time RMM against AI-WQ's observation at init: RMM1 is +0.09 to +0.36 higher in BoM
+  (six dates), RMM2 within ±0.2. This is small against offsets of about 2.
+- AI-WQ's own MJO observations appear more than a week late, so they cannot be the anchor.
+
+**2026 real-time verification** (`mjo_rt2026.py`; 14 scoreable cases from inits 12 Nov – 10 Dec;
+BSS against the official climatology):
+
+| Method | BSS |
+|---|---|
+| raw (what `fp16` submitted through 17 Dec) | **−0.596** |
+| single anchor, blend 0.30 (deployed 22 Dec) | **+0.272** |
+| three-cycle mean + decaying transient, blend 0.25 | **+0.307** |
+
+**Limit to expect.** The leaderboard scores only the +21 d and +28 d valid dates. Hindcast skill
+there is about +0.15 after the fix. That is a move from the bottom of the table to around or
+above the median, not to the +0.8 that single-week leaders show.
+
+### 11.2 TS: no remaining method error; skill is limited by the forecast
+
+- **Binning:** matches AI-WQ 3.37 for both schemes (22/22 conformance cases).
+- **The submitted 12 Nov `fp16` TS file is explained.** `bcfp16`'s file equals the Colab
+  members' binning exactly ([0, 0.94, 0.06] for SWIO week 2). `fp16`'s does not, because that
+  entry came from the separate operational 51-member run, not from the Colab members.
+- **What the score measures in DJF.** Bounds are [0, 0] to [0, 4], so the forecast is mostly
+  "any storm day or none", and from late December "at least 2–4 storm days or fewer".
+- **Reliability of the member fraction with ≥ 1 storm day** (hindcast, SWIO+SEIO, 352 cases):
+
+| Forecast fraction | n | Mean forecast | Observed frequency |
+|---|---|---|---|
+| 0.00–0.05 | 19 | 0.00 | 0.11 |
+| 0.05–0.25 | 82 | 0.14 | 0.28 |
+| 0.25–0.50 | 160 | 0.35 | 0.43 |
+| 0.50–0.75 | 84 | 0.61 | 0.57 |
+| 0.75–1.00 | 7 | 0.92 | 0.86 |
+
+  The ensemble under-forecasts storms when it shows few. Mixing with the climatological
+  frequency corrects exactly that.
+- **Where the model has skill.** Yearly storm frequency, model against observed: SWIO r = +0.72,
+  SEIO r = +0.11. Hindcast RPSS: SWIO raw 0.42 against climatology 0.31; SEIO raw 0.28 against
+  climatology 0.33.
+- **2026.** The real-time members show storms about 40% less often than the hindcast average
+  (SWIO 0.21 against 0.35; SEIO 0.24 against 0.39). The hindcast does the same in strong El Niño
+  years (2015: 0.28, 2023: 0.19 in SWIO), and those years really were quiet. In 2026 the SWIO was
+  active instead (4, 7 and 3 storm days in three weeks). This is a forecast bust on a plausible
+  signal, not a processing error. There is no sign that IFS-based initial states behave
+  differently from ERA5 ones, though that cannot be excluded.
+- **Scores on the 10 basin-weeks observed so far** (inits 12–26 Nov, DJF26 rule):
+
+| Method | Mean RPSS |
+|---|---|
+| raw | +0.180 |
+| climatological frequency | +0.274 |
+| 0.5 raw + 0.5 climatology | +0.271 |
+
+- **MJO-conditioned climatology, no model** (832 cases per basin, 2001–2025): SWIO 0.200 →
+  0.214, SEIO 0.256 → 0.285. A small gain.
+
+### 11.3 Way forward with AIFS-ENS v2
+
+**MJO.** No model change and no GPU are needed.
+1. *This week.* Replace the single-day anchor by the mean of the last three weekly cycles'
+   day-0 offsets, plus the own-day transient decaying with exp(−L/7 d), and blend 0.25. The
+   offsets for 3, 10 and 17 Dec are already known.
+2. *Proper fix.* Apply the 120-day trailing mean the basis was trained with
+   (`vpm_index.py --lowfreq`). It needs 120 days of analysed u850, u200 and chi200 before each
+   init. ECMWF open data on AWS has these without MARS. The trailing window then slides into the
+   forecast, using each member's own bands. Because `mjo_bands.npz` is stored for every member,
+   this can be applied offline to all past cycles and checked before use.
+3. *Optional.* Remove the lead-dependent drift measured on the hindcast (about +0.02).
+4. Fix the stale attributes (`basis_kind`, `rmm_rotation`).
+
+**TS.**
+1. *This week.* Submit 0.5 × member binning + 0.5 × climatological frequency for SWIO and SEIO.
+   The climatological frequency is the 100 IBTrACS samples behind the official bounds, binned
+   the same way. It needs the current IBTrACS file (23 MB) at run time.
+2. From 11 Feb 2027 the MAM27 rule applies; `hc_bc15.py` must pass the scheme.
+3. *To improve the model part.* Save a small per-member track table (position, maximum wind,
+   minimum pressure, warm-core value per step). The detection thresholds can then be retuned
+   offline against IBTrACS on the weekly hindcast, which is not possible today because the
+   stores are not kept.
+4. Optionally add the MJO-conditioned climatology to the climatological half.
+
+**NeuralGCM.** Not justified for MJO: the cause is in our index, and AIFS entries reach +0.7.
+For TS the evidence is one week. A 12 Nov rerun with 11 members remains the cheapest test if
+wanted later.
