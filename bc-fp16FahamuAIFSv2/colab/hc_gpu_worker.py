@@ -32,14 +32,19 @@ import sc_io  # noqa: E402
 BC = os.path.dirname(HERE)
 ROOT = os.path.dirname(BC)
 HOST = f"{socket.gethostname()}-{os.getpid()}"
+# HC_BASE (default /content) relocates everything, so the same worker runs on a non-Colab GPU
+# box (2026-12-27: the RTX 5000 Ada host joins the Colab L4s through the CLAIM/DONE markers).
+# Each path can also be set on its own; Colab behaviour is unchanged.
+BASE_DIR = os.environ.get("HC_BASE", "/content")
+_g = lambda k, v: os.environ.get(k, v)
 ENV = dict(os.environ,
-           HC_PY="/content/venv/bin/python",
+           HC_PY=_g("HC_PY", f"{BASE_DIR}/venv/bin/python"),
            HC_REPO=os.path.join(ROOT, "fp16FahamuAIFSv2"),
-           HC_WORK="/content/hc_work",
-           HC_VPM="/content/aux",
-           HC_LSM_1P5="/content/aux/land_sea_mask_1pt5DEG.nc",
+           HC_WORK=_g("HC_WORK", f"{BASE_DIR}/hc_work"),
+           HC_VPM=_g("HC_VPM", f"{BASE_DIR}/aux"),
+           HC_LSM_1P5=_g("HC_LSM_1P5", f"{BASE_DIR}/aux/land_sea_mask_1pt5DEG.nc"),
            HC_OPTIONAL="1",
-           HF_HOME=os.environ.get("HF_HOME", "/content/hf_cache"))
+           HF_HOME=_g("HF_HOME", f"{BASE_DIR}/hf_cache"))
 
 
 ZLIB = """
@@ -147,8 +152,8 @@ def stage_times(log):
 def run_one(mmdd, year, member, key):
     date = f"{year}{mmdd}_0000"
     prefix = sc_io.product_prefix(mmdd, year, member)
-    state = f"/content/states/{date}_m{member:03d}"
-    out = f"/content/hc_out/{date}_m{member:03d}"
+    state = f"{BASE_DIR}/states/{date}_m{member:03d}"
+    out = f"{BASE_DIR}/hc_out/{date}_m{member:03d}"
     shutil.rmtree(out, ignore_errors=True)
     t0 = time.time()
     sc_io.get(key, os.path.join(state, "input_state_member_001.pkl"))
