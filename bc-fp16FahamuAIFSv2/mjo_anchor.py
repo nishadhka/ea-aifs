@@ -125,7 +125,10 @@ def main():
                     lowfreq_removed="approximated in PC space by mjo_anchor.py (day-0 offsets vs observed RMM)",
                     anchor_note="mjo_anchor.py: PC - bg - exp(-L/tau)*(own - bg), then blended toward MJO_CLIM")
     out = a.out or a.inp
-    ds.to_netcdf(out)
+    tmp = out + ".tmp"                 # write beside, then replace: writing over the file
+    ds.to_netcdf(tmp)                  # still open for reading failed with EACCES (27 Dec)
+    ds.close()
+    os.replace(tmp, out)
     print(f"corrected {X.shape[0]} members: obs RMM {obs.round(2)}; day-0 offset {own.round(2)}; background "
           f"{bg.round(2)} from {[f'{d:%m%d}' for d, _ in used]}; tau {a.tau} d; blend {a.clim_weight}; "
           f"P(inactive) at +7/14/21/28 d {pp[[7, 14, 21, 28], 0].round(2)} -> {out}")

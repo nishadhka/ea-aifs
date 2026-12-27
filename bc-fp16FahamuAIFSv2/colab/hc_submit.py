@@ -80,7 +80,7 @@ if __name__ == "__main__":
             print(f"TS period {period} (valid week {valid})\n" + "\n".join(lines))
             jobs.append(("TS", str(period), arr))
     if "MJO" in a.variables:
-        arr, vd = TM.build_mjo(os.path.join(a.dir, f"mjo_probs_{a.date}_bchc.nc"))
+        arr, vd = TM.build_mjo(os.path.join(a.dir, f"mjo_probs_{a.date}_bchc.nc"))[:2]
         print(f"MJO valid {', '.join(vd)}: P(inactive) {np.round(arr[0], 3)}, "
               f"modal {[int(np.argmax(arr[:, j])) for j in range(4)]}")
         jobs.append(("MJO", "1", arr))
